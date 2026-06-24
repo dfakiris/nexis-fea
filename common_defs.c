@@ -28,6 +28,15 @@ struct element
 	struct node *nodes;
 };
 
+struct mesh
+{
+	size_t num_nodes;
+	size_t num_elems;
+
+	struct node* 		nodes;
+	struct element* 	elems;
+};
+
 int number_of_required_nodes(enum elem_type typ)
 {
 	switch (typ)

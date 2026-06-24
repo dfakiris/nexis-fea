@@ -6,13 +6,19 @@
 #include "common_defs.h"
 
 
+
 int main(int argc, char *argv[])
 {
 	int errorcode = process_options(argc, argv);
 
 	if (!errorcode)
 	{
-		// execute
+		// No errors - run job
 	}
-	return 0;
+
+	struct mesh *mesh;
+
+
+
+	return errorcode;
 }
