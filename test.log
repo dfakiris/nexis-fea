@@ -1,0 +1,28 @@
+
+
+                                          NEXIS
+
+                              FINITE ELEMENT ANALYSIS SOLVER
+
+                              INPUT FILE: test.inp
+
+                              NEXIS VERSION 0.1
+Begin parsing input deck.
+In process_heading(). Nothing to do.
+5 nodes were read and are listed below
+      Node ID      x-coord      y-coord      z-coord
+            1      1.000000e+00      0.000000e+00      0.000000e+00
+            2      2.000000e+00      0.000000e+00      0.000000e+00
+            3      3.000000e+00      0.000000e+00      0.000000e+00
+            4      1.500000e+00      1.000000e+00      0.000000e+00
+            5      2.500000e+00      1.000000e+00      0.000000e+00
+Begin processing elements
+7 elements were read and are listed below
+   Element ID
+            1
+            2
+            3
+            4
+            5
+            6
+            7
