@@ -1,0 +1,864 @@
+#include "input_parser.h"
+
+// maximum buffer size.
+static const int buff_max = 1024;
+
+size_t file_line;
+
+// Handle to input deck being processed.
+static FILE *inputfile;
+
+struct block
+{
+	const char *title;
+	int (*parser_fun)(char *line, struct model_t *model);
+};
+
+
+/* Strips white space from string. Inclusive of ' ', '\t' and '\n'.
+ * String must be null terminated for this function to work.  */
+static void strip_string(char *str)
+{
+	if (str)
+	{
+		int i = 0, j = 0;
+
+		while (str[i] != '\0')
+		{
+			if (str[i] != ' ' && str[i] != '\t' && str[i] != '\n')
+			{
+				str[j] = str[i];
+				j++;
+			}
+			i++;
+		}
+		str[j] = '\0';
+	}
+}
+
+// Returns the number of characters read, -1 on EOF/error, or -2 on truncation
+static int nexis_getline(FILE *fp, char *line, int max)
+{
+
+	if (max <= 0 || line == NULL || fp == NULL)
+		return -1;
+
+	if (fgets(line, max, fp) == NULL)
+		return -1;
+
+	file_line++;
+
+	// Safely get length without re-scanning the whole string
+	int len = 0;
+	while (line[len] != '\0')
+	{
+		len++;
+	}
+
+	// Check if the line was truncated (no newline at the end, and buffer is full)
+	if (len == max - 1 && line[len - 1] != '\n')
+	{
+		// Optional: clear the rest of the line from the stream here if desired
+		return -2; // Special code indicating truncation occurred
+	}
+
+	return len;
+}
+
+/* Parses *ELEMENT section.
+ * Return:
+ * 0	: All ok.
+ * 1	: New section found.
+ * 2	: EOF.
+ * -1	: parsing error.
+ line does not need to be rescanned after parsing.*/
+static int parse_heading(char *line, struct model_t *model)
+{
+	// Function starts with line containing *heading
+
+	nexis_getline(inputfile, line, buff_max);
+
+	nexis_log("\n------------\nHeading: \n");
+
+	while (1){
+		if (line[0] == '*' && line[1] != '*')
+		{
+			nexis_log("\nEnd Heading Block\n------------\n");
+			return 3;
+		}
+
+		if (line[0] != '*' && line[0] != '\n' )
+			nexis_log("%s", line);
+
+		nexis_getline(inputfile, line, buff_max);
+
+	}
+
+
+
+	return 0;
+}
+
+/* Parses *NODE section.
+ * Return:
+ * 0  : All ok - line is left as is, and does not need to be rescanned.
+ * 1  : Error
+ * 2  : EOF
+ * 3 : New Block Found error. */
+static int parse_nodes(char *line, struct model_t *model)
+{
+	if (!model->nodes || !model->nsets)
+		return 1;
+
+	// parse node options
+
+	/* The function starts with line in the following state: *NODE,NSET=ALL_NODES
+		Prior to calling this function, it has been confirmed that the line begins
+		with *NODE using strncmp(). strtok is uninitialised. */
+
+
+	char *token = strtok(line,","); // Get the start of the line
+
+	/* Check if there are options */
+	token = strtok(NULL, ",");
+
+	struct set_t *nodeset = NULL;
+
+	if (token) // there is an option
+	{
+		do
+		{
+			if (strncmp(token,"NSET=",5) == 0)
+			{
+
+
+				char *ptr = token + 5; // Move to the spot after '='.
+				char *pstart = token + 5;
+
+				while (*ptr != ',' && *ptr != '\0' && *ptr != '\n')
+					ptr++;
+
+				//nexis_log("Found nset with name: %.*s\n", (int)(ptr - pstart), pstart); // Check that this runs
+
+				size_t nset_name_length = (size_t)(ptr - pstart);
+
+
+				// Max 80 characters for a set name
+				if (nset_name_length > 80)
+				{
+					nexis_log("Error at line %zu. NSET and ELSET names cannot be longer 80 characters", file_line);
+					return 1;
+				}
+
+				char nset_name[81];
+
+				strncpy(nset_name, pstart, nset_name_length);
+				nset_name[nset_name_length] = '\0';
+
+
+				const size_t num_nsets = df_vector_size(model->nsets);
+
+				if (num_nsets == 0)
+				{
+					if (!df_vector_emplace_back(model->nsets, NULL))
+					{
+						printf("nset storage allocation problem. Exiting...\n");
+						return 1;
+					}
+
+
+
+					nodeset = (struct set_t*)df_vector_back(model->nsets);
+
+					if (nodeset->set_type == NO_TYPE)
+					{
+						printf("Could not construct NSET properly. Exiting...\n");
+						return  1;
+					}
+
+					/* Copy name into vector */
+					strncpy(nodeset->name, pstart, nset_name_length);
+					nodeset->name[nset_name_length] = '\0';
+
+				}
+				else
+				{
+					for (size_t i = 0; i < num_nsets; i++)
+					{
+
+						nodeset = (struct set_t*)df_vector_at(model->nsets, i);
+						if (!strcmp(  nodeset->name, nset_name ))
+							break;
+
+						if (i == num_nsets-1)
+						{
+							if (!df_vector_emplace_back(model->nsets,NULL))
+							{
+								printf("nset storage allocation problem. Exiting...\n");
+								return 1;
+							}
+
+							nodeset = (struct set_t*)df_vector_back(model->nsets);
+							break;
+						}
+
+					}
+				}
+
+
+			}
+			else if (strncmp(token,"SYSTEM=",7) == 0)
+			{
+				nexis_log("Error at line %zu: Systems are not supported yet.\n", file_line);
+				return 1;
+			}
+			else
+			{
+				nexis_log("ERROR at line %zu: Unsupported option found\n", file_line);
+				return 1;
+			}
+			token = strtok(NULL, ",");
+		} while (token);
+	}
+
+
+
+	int error = nexis_getline(inputfile, line, buff_max); // erorcode from nexis_getline.
+
+	size_t i; // General helper variable to not allocate on each loop.
+
+
+	while (error > 0)
+	{
+		// Remove white space
+		strip_string(line);
+
+		// Check for comment or new section.
+		if ((line[0] == '*' && line[1] == '*') || strlen(line)==0)
+		{
+			// Comment. Get a new line and get to the top of the loop.
+			error = nexis_getline(inputfile,line,buff_max);
+			continue;
+		}
+		else if (line[0] == '*' && line[1] != '*')
+			return 3; // New section that isn't this *NODE section
+
+
+		// Not a comment and not a new section. Create node object and parse.
+		if (!df_vector_emplace_back(model->nodes, NULL))
+		{
+			nexis_log("Error: Couldn't add node to vector");
+			return 1;
+		}
+
+		// Get the last node of the vector
+		struct node *nptr = (struct node*)df_vector_back(model->nodes);
+
+		// nptr->id
+		// nptr->pos[0]	- x
+		// nptr->pos[1]	- y
+		// nptr->pos[2]	- z
+
+		i = 0; // Reset counter.
+
+
+
+		char id* = strtok(line, ",");
+
+
+
+
+		// Parse ID.
+		while (line[i] != ',')
+			i++;
+
+		line[i] = '\0';
+		nptr->id = atoi(line);
+		line[i] = ',';
+
+		if (nptr->id == 0 || nptr->id > 999999999)
+		{
+			nexis_log("Error at line %zu: Invalid node ID.\n", file_line);
+			return 1;
+		}
+
+		startptr = line + i+1;
+
+		// x position of node.
+		nptr->pos[0] = strtod(startptr, &endptr);
+
+		if (startptr == endptr || *endptr == '\0')
+		{
+			printf("Node id: %d\nNode x-coordinate issue. Exiting...\n", new_node_id);
+			return 1;
+		}
+
+		// y position of node
+		startptr = endptr + 1;
+		nptr->pos[1] = strtod(startptr, &endptr);
+
+		if (startptr == endptr || *endptr == '\0')
+		{
+			printf("Node id: %d\nNode y-coordinate issue. Exiting...\n", new_node_id);
+			return 1;
+		}
+
+		// z position of node
+		startptr = endptr + 1;
+		nptr->pos[2] = strtod(startptr, &endptr);
+
+		if (startptr == endptr || *endptr != '\n')
+		{
+			printf("Node id: %d\nNode z-coordinate issue. Exiting...\n", new_node_id);
+			return 1;
+		}
+
+		const size_t n = df_vector_size(model->nodes);
+
+		if (n > 0)
+		{
+			struct node *nd;
+			for (size_t i = 0; i < n; i++)
+			{
+				nd = df_vector_at(model->nodes,i);
+				if (nd->id == new_node_id)
+				{
+					nexis_log("Error at line %zu while parsing node %zu. Node id already exists. Terminating.\n", file_line, new_node_id);
+					if (nexis_flags.flag_quiet == 0)
+						printf("Error at line %zu while parsing node %zu. Node id already exists. Terminating.\n", file_line, new_node_id);
+					return 1;
+				}
+			}
+
+		}
+
+
+
+
+
+		nptr->id = new_node_id;
+
+		nptr->pos[0] = new_node_x;
+		nptr->pos[1] = new_node_y;
+		nptr->pos[2] = new_node_z;
+
+
+		if (nodeset)
+		{
+
+			if (df_vector_size(nodeset->ids) > 0)
+			{
+				for (size_t i = 0; i < df_vector_size(nodeset->ids); i++)
+				{
+					// id at position i.
+					unsigned int id_i = *((unsigned int*)df_vector_at(nodeset->ids, i));
+					if (id_i == new_node_id)
+						break; // id already in nodeset. Skip.
+					else if ((i == df_vector_size(nodeset->ids) - 1) && (id_i != new_node_id))
+					{
+						if (!df_vector_emplace_back(nodeset->ids, &new_node_id))
+							return 1;
+					}
+				}
+			}
+			else
+			{
+				if (!df_vector_emplace_back(nodeset->ids, &new_node_id))
+					return 1;
+			}
+		}
+
+		// Deallocate new node.
+
+		// Get a new line.
+		error = nexis_getline(inputfile, line, buff_max);
+	}
+
+	if (error == -1)
+	{
+		nexis_log("ERROR: Reached End of File while in *NODE section.");
+		return 2;
+	}
+	else if (error <= 0)
+	{
+		nexis_log ("ERROR: Input file error while in *NODE section");
+		return 1;
+	}
+}
+
+/* Parses *ELEMENT section.
+ * Return:
+ * 0  : All ok - line is left as is, and does not need to be rescanned.
+ * 1  : New section found
+ * 2  : EOF
+ * -1 : parsing error. */
+static int parse_elements(char *line, struct model_t *model)
+{
+	if (!model->elements || !model->elsets)
+		return 1;
+
+
+	//struct element_set *new_elset = NULL;
+	enum elem_type_t eltype = NO_TYPE;
+
+	char *token = strtok(line,","); // check if options exist. First time strtok returns the start of the line.
+
+	struct set_t *elem_set = NULL;
+
+
+	//token = strtok(NULL,","); // Options exist if token != NULL.
+
+	token = strtok(NULL,",");
+
+	int num_nodes;
+
+	if (token)
+	{
+		do
+		{
+			if (strncmp(token,"ELSET=",6) == 0)
+			{
+
+				char *ptr = token + 6;
+				char *pstart = token + 6;
+
+				while (*ptr != ',' && *ptr != '\0' && *ptr != '\n')
+					ptr++;
+
+				size_t elset_name_length = (size_t)(ptr - pstart);
+
+				// Max 80 characters for a set name
+				if (elset_name_length > 80)
+				{
+					nexis_log("Error at line %zu, NSET and ELSET names cannot be longer than 80 characters", file_line);
+					return 1;
+				}
+
+				char elset_name[81];
+
+				strncpy(elset_name, pstart, elset_name_length);
+				elset_name[elset_name_length] = '\0';
+
+				const size_t num_elsets = df_vector_size(model->elsets);
+
+				if (num_elsets == 0)
+				{
+					if (!df_vector_emplace_back(model->elsets, NULL))
+						return 1;
+
+					elem_set = (struct set_t*)df_vector_back(model->elsets);
+
+					if (elem_set->set_type == NO_TYPE)
+						return 1;
+
+					strncpy(elem_set->name, pstart, elset_name_length);
+					elem_set->name[elset_name_length] = '\0';
+
+				}
+				else
+				{
+					for (size_t i = 0; i < num_elsets; i++)
+					{
+						elem_set = (struct set_t*)df_vector_at(model->elsets, i);
+						if (!strcmp(elem_set->name, elset_name))
+							break;
+
+						if (i == num_elsets - 1)
+						{
+							if (!df_vector_emplace_back(model->elsets, NULL))
+								return 1;
+
+							elem_set = (struct set_t*)df_vector_back(model->elsets);
+							break;
+						}
+					}
+				}
+
+
+			}
+			else if (strncmp(token,"Type=",5) == 0)
+			{
+				if (strncmp(token, "Type=T3D2",9) == 0)
+				{
+					// Section has T3D2 elements
+					eltype = T3D2;
+				}
+				else
+				{
+					nexis_log("ERROR: Only T3D2 elements currently supported. Exiting.\n");
+					return 1;
+				}
+			}
+			token = strtok(NULL,",");
+		} while (token);
+	}
+
+	if (eltype == NO_TYPE)
+	{
+		// "TYPE" tag has not been defined.
+		nexis_log("ERROR at line %zu: *ELEMENT line does not specify an element type\n", file_line);
+		return 1;
+	}
+
+	token = NULL;
+
+	num_nodes = number_of_required_nodes(eltype);
+
+	// proceed to parse elements.
+	int error = nexis_getline(inputfile, line, buff_max); // erorcode from nexis_getline.
+
+	struct element *new_elem = NULL;
+	int *new_node_ids = NULL;
+
+	size_t i; // General helper variable to not allocte on each loop.
+
+	while (error > 0)
+	{
+		// remove white space
+		strip_string(line);
+
+		// Check for comment or new section.
+		if ((line[0] == '*' && line[1] == '*') || strlen(line)==0)
+		{
+			// Comment. Get a new line and get to the top of the loop.
+			error = nexis_getline(inputfile,line,buff_max);
+			continue;
+		}
+		else if (line[0] == '*' && line[1] != '*')
+			return 3; // New section found
+
+		// Not a comment or a new section. Parse element line.
+		new_elem = malloc(sizeof(struct element));
+
+		if (!new_elem)
+		{
+			nexis_log("ERROR: Could not create new element object in memory\n");
+			return 1;
+		}
+
+		new_node_ids = malloc(sizeof(int) * num_nodes);
+
+		if (!new_node_ids)
+		{
+			nexis_log("ERROR: Could not create new element object in memory.\n");
+			return 1;
+		}
+
+		new_elem->node_id = new_node_ids;
+
+
+
+
+
+		// Parse Line.
+
+		// Parse element id
+		token = strtok(line,",");
+
+		if (token)
+		{
+			new_elem->id = atoi(token);
+			struct element *el_ptr;
+
+			// Check for duplicate element IDs.
+			for (int i = 0; i < df_vector_size(model->elements); i++)
+			{
+				el_ptr = (struct element *)df_vector_at(model->elements,i);
+				if (el_ptr->id == new_elem->id)
+				{
+					nexis_log("ERROR at line %zu: Duplicate element id.\n", file_line);
+					return 1;
+				}
+			}
+		}
+
+		else
+		{
+			// no id was found.
+			nexis_log("ERROR at line %zu: Could not parse element id.\n", file_line);
+			return 1;
+		}
+
+		// Parsed element ID. Parse node IDs.
+
+		token = strtok(NULL,",");
+
+		i = 0;
+
+		while (i < num_nodes)
+		{
+			if (!token)
+				break;
+
+
+
+			new_elem->node_id[i] = atoi(token);
+
+			int node_exists=0;
+			struct node *node_ptr;
+
+			size_t vecsize = df_vector_size(model->nodes);
+
+			//printf("df_vector_size: %zu\n",vecsize);
+
+			for (size_t j = 0; j < df_vector_size(model->nodes); j++)
+			{
+				// printf("Loop: %zu\n", j);
+				// Check if node exists.
+				node_ptr = (struct node *)df_vector_at(model->nodes,j);
+				//printf("elementid: %d,node_ptr->id: %d, new_elem->node_id[i]: %d\n", new_elem->id, node_ptr->id, new_elem->node_id[i]);
+				if (node_ptr->id == new_elem->node_id[i])
+				{
+					node_exists = 1;
+					break;
+				}
+			}
+
+			//printf("node_exists: %d", node_exists);
+
+			if (node_exists == 0)
+			{
+				nexis_log("ERROR at line %zu: Node ID does not exist\n", file_line);
+				return 1;
+			}
+
+			token = strtok(NULL,",");
+			i++;
+		}
+
+		if (i != num_nodes)
+		{
+			nexis_log("ERROR at line %zu: incorrect number of nodes.\n", file_line);
+			return 1;
+		}
+
+		// AEC Receipt: EN-TPPZVVJS32
+
+		if (!df_vector_push_back(model->elements, new_elem))
+			printf("ERROR: Could not add element to vector\n");
+
+		if (elem_set)
+		{
+			if (df_vector_size(elem_set->ids) == 0)
+			{
+				if (!df_vector_emplace_back(elem_set->ids, &new_elem->id))
+					return 1;
+			}
+			else
+			{
+				for (size_t i = 0; i < df_vector_size(elem_set->ids); i++)
+				{
+					unsigned int id_i = *((int*)df_vector_at(elem_set->ids, i));
+					if (id_i == new_elem->id)
+						break;
+
+					if ((i == df_vector_size(elem_set->ids) - 1) && (id_i != new_elem->id))
+					{
+						if (!df_vector_emplace_back(elem_set->ids, &new_elem->id))
+							return 1;
+					}
+
+				}
+			}
+		}
+
+		// Get a new line.
+		error = nexis_getline(inputfile, line, buff_max);
+	}
+	return 0;
+}
+
+/* Parses *ELSET section.
+ * Return:
+ * 0  : All ok - line is left as is, and does not need to be rescanned.
+ * 1  : Error
+ * 2  : EOF
+ * 3  : New block */
+static int parse_elsets(char *line, struct model_t *model)
+{
+	if (!model->elsets)
+		return 1;
+
+	// line is in state
+	// *ELSET, ELSET = GRAV
+	// Step 1: Get rid of all the bullshit on the string.
+	//strip_string(line);
+
+	nexis_getline(inputfile, line, buff_max);
+
+	nexis_log("\n------------\nELSETS: \n");
+
+	while (1){
+		if (line[0] == '*' && line[1] != '*')
+		{
+			nexis_log("\nEnd ELSET Block\n------------\n");
+			return 3;
+		}
+
+		if (line[0] != '*' && line[0] != '\n' )
+			nexis_log("%s", line);
+
+		nexis_getline(inputfile, line, buff_max);
+
+	}
+
+	return 0;
+}
+
+static int parse_nsets(char *line, struct model_t *model)
+{
+	return 0;
+}
+
+
+static int parse_materials(char *line, struct model_t *model)
+{
+	return 0;
+}
+
+static int parse_sections(char *line, struct model_t *model)
+{
+	return 0;
+}
+
+/*
+Return Codes:
+0: OK
+1: not ok*/
+int parse_input_file(char *filename, struct model_t *model)
+{
+	// At no point will model be unallocated, as there are checks before this function is called.
+	// Therefore, no need to check it
+	if (!filename)
+		return -1;
+
+	inputfile = fopen(filename, "r");
+
+	if (!inputfile)
+		return -1;
+
+	// Top level blocks read by this function.
+	const size_t number_blocks = 9;
+	struct block blocks[] =
+	{
+		// Model definition
+		{"*HEADING", parse_heading},
+		{"*NODE", parse_nodes},
+		{"*ELEMENT", parse_elements},
+		{"*ELSET", parse_elsets},
+		{"*NSET", parse_nsets},
+
+		// Materials
+		{"*MATERIAL", parse_materials},
+
+		// Sections
+		{"*SOLID SECTION", parse_sections},
+		{"*BEAM SECTION", parse_sections},
+		{"*SHELL SECTION", parse_sections},
+
+	};
+
+
+	// Reset line counter.
+	file_line = 0;
+
+	// line bufer to parse into.
+	char linebuf[buff_max];
+
+	// State sequence when parsing.
+
+	nexis_log("Begin parsing input deck.\n");
+
+	int error = 0;
+
+	int linelen = 0;
+	int read_next_line = 1;
+
+	while (1)
+	{
+		// Only read a new line if the previous parser hasn't
+		// already read the next section header.
+		if (read_next_line)
+		{
+			linelen = nexis_getline(inputfile, linebuf, buff_max);
+
+			if (linelen == -1)
+				break;
+
+			if (linelen == -2)
+			{
+				nexis_log("ERROR at line %zu: Input line too long.\n", file_line);
+				return -1;
+			}
+		}
+
+		// Default behaviour: read another line next iteration.
+		read_next_line = 1;
+
+		// Remove whitespace.
+		strip_string(linebuf);
+
+		// Ignore comments and empty lines.
+		if ((linebuf[0] == '*' && linebuf[1] == '*') ||
+			strlen(linebuf) == 0)
+		{
+			continue;
+		}
+
+		// Identify a new block.
+		if (linebuf[0] == '*' && linebuf[1] != '*')
+		{
+			char *c = strchr(linebuf, ',');
+
+			if (c)
+				*c = '\0';
+
+			int found = 0;
+
+			for (size_t i = 0; i < number_blocks; i++)
+			{
+				if (!strcmp(linebuf, blocks[i].title))
+				{
+					if (c)
+						*c = ',';
+
+					printf("Found parsing function for card: %s\n",
+						   blocks[i].title);
+
+					error = blocks[i].parser_fun(linebuf, model);
+
+					if (i == 1)
+						printf("Error: %d\n", error);
+
+					found = 1;
+					break;
+				}
+			}
+
+			if (!found)
+			{
+				nexis_log("ERROR at line %zu: Card %s not recognised.\n",
+						  file_line, linebuf);
+				return 1;
+			}
+
+			if (error == 3)
+			{
+				// The parser has already read the next section header.
+				// Process linebuf again without reading another line.
+				read_next_line = 0;
+				continue;
+			}
+
+			if (error == 0)
+				continue;
+
+			return -1;
+		}
+
+		// Unexpected data outside a recognised section.
+		nexis_log("ERROR at line %zu: invalid input\n", file_line);
+		return 1;
+	}
+
+}

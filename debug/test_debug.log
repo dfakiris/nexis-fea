@@ -1,0 +1,19 @@
+
+
+                                        NEXIS FEA
+
+                              FINITE ELEMENT ANALYSIS SOLVER
+
+                              INPUT FILE: test_debug.inp
+
+                              NEXIS VERSION 0.1
+Begin parsing input deck.
+
+------------
+Heading: 
+Sample Truss Bridge Analysis to make sure the program doesn't crash
+Remember: No safety railings yet. It will absolutely crash if you pass in the wrong arguments.
+Date:22/12/2026
+
+End Heading Block
+------------
