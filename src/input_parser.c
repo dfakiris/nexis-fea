@@ -330,6 +330,8 @@ static int parse_nodes(char *line, struct model_t *model)
 		nexis_log ("ERROR: Input file error while in *NODE section");
 		return 1;
 	}
+
+	return 0;
 }
 
 /* Parses *ELEMENT section.

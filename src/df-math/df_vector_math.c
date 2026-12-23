@@ -1,4 +1,4 @@
-#include "vector_math.h"
+#include "df_vector_math.h"
 #include "common_defs.h" // struct node
 
 #include <math.h>
@@ -43,7 +43,7 @@ struct df_math_vec* direction_vector(const struct df_math_vec *pos_a, const stru
 	double L = sqrt(dx*dx + dy*dy + dz*dz);
 
 	if (L <1e-12)
-		return (struct df_math_vec){0.0,0.0,0.0)};
+		return (struct df_math_vec){0.0,0.0,0.0};
 	else
 		return (struct df_math_vec){dx, dy, dz};
 }
