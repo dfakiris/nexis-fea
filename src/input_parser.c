@@ -1056,6 +1056,45 @@ static int parse_materials(char *line, struct model_t *model)
 	 *
 	 *
 	 */
+
+	char *name = strstr(line, "NAME=");
+	if (name == NULL) // Name parameter is present
+	{
+		nexis_log("ERROR at line %zu: *MATERIAL requires NAME=\n", file_line);
+		return 1;
+	}
+
+	name += strlen("NAME=");
+	size_t name_len = strcspn(name, ",");
+
+	if (name_len > 80)
+	{
+		nexis_log("ERROR at line %zu: Material name length of %d, exceeds 80", name_len);
+		return 1;
+	}
+
+	struct material mat = {0};
+	memcpy(mat.name, name, name_len);
+
+	// This line reads the line after *Material, so we need to get the material name before hand
+	int len = nexis_getline(inputfile, line, buff_max);
+
+	while (len > 0) 
+	{
+		strip_string(line);
+
+		// Not a comment 
+		if (line[0] == '*' && line[1] != '*')
+		{
+			if (strncmp("*DENSITY", line, 8) != 0 && strncmp("*ELASTIC", line, 8) != 0)
+				return 3;
+			
+
+		}
+		
+		len = nexis_getline(inputfile, line, buff_max);
+	}
+
 	return 0;
 }
 
