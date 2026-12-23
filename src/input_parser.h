@@ -7,6 +7,8 @@
 
 #include <stdlib.h>
 #include <string.h>
+#include <limits.h>
+#include <errno.h>
 
 // Contains exposes functions related to parsing the input file
 
