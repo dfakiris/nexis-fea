@@ -773,13 +773,17 @@ static int parse_elsets(char *line, struct model_t *model)
 	 * GENERATE 	-	Optional. Generates the elset. Generates a warning if a generated element id doesn't
 	 * 					exist rather than an error. ie soft fail. 1 10 2 will generate the set 1 3 5 7 9
 	 *
-	 * UNSORTED 	-	Preserve element ordering and duplicates. By default, Abaqus sorts element labels
+	 * UNSORTED 	-	Optional. Preserve element ordering and duplicates. By default, Abaqus sorts element labels
 	 *					into ascending order and removes duplicate entries. With UNSORTED, Abaqus preserves
 	 * 					the order in which the elements are specified, including duplicates.
 	 *
-	 * INTERNAL		-	Set was generated internally by Abaqus/CAE. Flag and do nothing else.
+	 * INTERNAL		-	Optional. Set was generated internally by Abaqus/CAE. Flag and do nothing else.
 	 *
-	 * INSTANCE		-	IDENTIFIES THE PART INSTANCE [NOTE: UNSUPPORTED - GIVE OUT ERROR]
+	 * INSTANCE		-	Optional. Identifies the part instance [NOTE: UNSUPPORTED - GIVE OUT ERROR]
+	 *
+	 * format:
+	 *
+	 * *ELSET, ELSET=<name> [, GENERATE, UNSORTED, INTERNAL, INSTANCE]
 	 *
 	 */
 
@@ -1035,6 +1039,43 @@ static int parse_elsets(char *line, struct model_t *model)
 
 static int parse_nsets(char *line, struct model_t *model)
 {
+	/*
+	 * Possible Flags for the *NSET block
+	 *
+	 * NSET=name	-	Required. Defines the name for the NSET
+	 *
+	 * ELSET=name	-	Optional. Creates a nodeset from all the nodes belonging to the elements in an elset
+	 *
+	 * 					Example:
+	 * 					** Previously defined ELSET
+	 *					ELSET, ELSET=ELEMENTS_1
+	 * 					1,2,3
+	 *
+	 * 					*NSET, NSET=NODES_1, ELSET=ELEMENTS_1
+	 *
+	 * GENERATE 	-	Optional. Generates the NSET. Generates a warning if a generated node id doesn't
+	 * 					exist rather than an error. ie soft fail. 1 10 2 will generate the set 1 3 5 7 9
+	 *
+	 * UNSORTED 	-	Optional. Preserve node ordering and duplicates. By default, Abaqus sorts node labels
+	 *					into ascending order and removes duplicate entries. With UNSORTED, Abaqus preserves
+	 * 					the order in which the nodes are specified, including duplicates.
+	 *
+	 * INTERNAL		-	Optional. Set was generated internally by Abaqus/CAE. Flag and do nothing else.
+	 *
+	 * INSTANCE		-	Optional. Identifies the part instance [NOTE: UNSUPPORTED - GIVE OUT ERROR]
+	 *
+	 * SURFACE		-	Creates a node set from the nodes belonging to a previously defined surface. [NOTE: UNSUPPORTED - GIVE OUT ERROR]
+	 *
+	 *
+	 * format:
+	 *
+	 * *NSET, NSET=<name> [,ELSET=<name>, GENERATE, UNSORTED, INTERNAL, INSTANCE, SURFACE]
+	 *
+	 * 				NOTE:
+	 * 				-	Options SURFACE and GENERATE are mutually exclusive. ie cannot exist in the same line
+	 * 				-	Options GENERATE and ELSET are mutually exclusive. ie cannot exist in the same line
+	 */
+
 	return 0;
 }
 
