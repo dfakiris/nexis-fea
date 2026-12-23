@@ -288,7 +288,7 @@ static int parse_nodes(char *line, struct model_t *model)
 		startptr = endptr + 1;
 		nptr->pos[2] = strtod(startptr, &endptr);
 
-		if (startptr == endptr || *endptr != '\n')
+		if (startptr == endptr || *endptr != '\0')
 		{
 			printf("Node id: %d\nNode z-coordinate issue. Exiting...\n", new_node_id);
 			return 1;
