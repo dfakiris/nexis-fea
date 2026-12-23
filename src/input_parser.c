@@ -148,10 +148,10 @@ static int parse_heading(char *line, struct model_t *model)
 
 /* Parses *NODE section.
  * Return:
- * 0	:	All ok - line is left as is, and does not need to be rescanned.
- * 1	:	Error
- * 2	:	EOF
- * 3	:	New Block Found error. */
+ * 0  : All ok - line is left as is, and does not need to be rescanned.
+ * 1  : Error
+ * 2  : EOF
+ * 3  : New Block Found error. */
 static int parse_nodes(char *line, struct model_t *model)
 {
 	if (!model->nodes || !model->nsets)
@@ -179,8 +179,6 @@ static int parse_nodes(char *line, struct model_t *model)
 		{
 			if (strncmp(token,"NSET=",5) == 0)
 			{
-
-
 				char *ptr = token + 5; // Move to the spot after '='.
 				char *pstart = token + 5;
 
@@ -209,13 +207,11 @@ static int parse_nodes(char *line, struct model_t *model)
 
 				if (num_nsets == 0)
 				{
-					if (!df_vector_emplace_back(model->nsets, NULL))
+					if (!df_vector_emplace_back(model->nsets, NULL)) 
 					{
-						printf("nset storage allocation problem. Exiting...\n");
+						printf("nset storage allocation problem. Exiting...");
 						return 1;
 					}
-
-
 
 					nodeset = (struct set_t*)df_vector_back(model->nsets);
 
@@ -228,13 +224,11 @@ static int parse_nodes(char *line, struct model_t *model)
 					/* Copy name into vector */
 					strncpy(nodeset->name, pstart, nset_name_length);
 					nodeset->name[nset_name_length] = '\0';
-
 				}
 				else
 				{
 					for (size_t i = 0; i < num_nsets; i++)
 					{
-
 						nodeset = (struct set_t*)df_vector_at(model->nsets, i);
 						if (!strcmp(  nodeset->name, nset_name ))
 							break;
@@ -250,11 +244,8 @@ static int parse_nodes(char *line, struct model_t *model)
 							nodeset = (struct set_t*)df_vector_back(model->nsets);
 							break;
 						}
-
 					}
 				}
-
-
 			}
 			else if (strncmp(token,"SYSTEM=",7) == 0)
 			{
@@ -270,12 +261,7 @@ static int parse_nodes(char *line, struct model_t *model)
 		} while (token);
 	}
 
-
-
 	int error = nexis_getline(inputfile, line, buff_max); // erorcode from nexis_getline.
-
-	size_t i; // General helper variable to not allocate on each loop.
-
 
 	while (error > 0)
 	{
@@ -292,107 +278,90 @@ static int parse_nodes(char *line, struct model_t *model)
 		else if (line[0] == '*' && line[1] != '*')
 			return 3; // New section that isn't this *NODE section
 
-		// We expect 4 fields. 1 ID, and 3 coordinates.
-		if (number_of_fields_in_dataline(line, ',') != 4)
-		{
-			nexis_log("ERROR at line %zu: expencting dataline in <id>,<x>,<y>,<z>");
-			return 1;
-		}
-
-		// Not a comment and not a new section. Create node object and parse.
-		if (!df_vector_emplace_back(model->nodes, NULL))
-		{
-			printf("Storage allocation failed. Exiting...");
-			return 1;
-		}
-
 		// Get the last node of the vector
-		struct node *nptr = (struct node*)df_vector_back(model->nodes);
+		//struct node *nptr = (struct node*)df_vector_back(model->nodes);
+		struct node new_node = {0};
 
 		// nptr->id
 		// nptr->pos[0]	- x
 		// nptr->pos[1]	- y
 		// nptr->pos[2]	- z
 
-		i = 0; // Reset counter.
+		char *endptr;	// points to the first character we don't read
 
+		unsigned long id = strtoul(line, &endptr, 10); // 10 -> base ten
 
-
-		char *id = strtok(line, ",");
-
-
-
-
-		// Parse ID.
-		while (line[i] != ',')
-			i++;
-
-		line[i] = '\0';
-		nptr->id = atoi(line);
-		line[i] = ',';
-
-		if (nptr->id == 0 || nptr->id > 999999999)
+		// Protect against bad ids
+		if (endptr == line || *endptr != ',' || id == 0 || id > 999999999) 
 		{
 			nexis_log("Error at line %zu: Invalid node ID.\n", file_line);
 			return 1;
 		}
 
-		// Check that node ID already exists.
+		new_node.id = id;
+		char *startptr = endptr + 1;
 
+		// x position of node.
+		new_node.pos[0] = strtod(startptr, &endptr);
+
+		if (startptr == endptr || *endptr == '\0')
+		{
+			printf("Node id: %u\nNode x-coordinate issue. Exiting...\n", id);
+			return 1;
+		}
+
+		// y position of node
+		startptr = endptr + 1;
+		new_node.pos[1] = strtod(startptr, &endptr);
+
+		if (startptr == endptr || *endptr == '\0')
+		{
+			printf("Node id: %u\nNode y-coordinate issue. Exiting...\n", id);
+			return 1;
+		}
+
+		// z position of node
+		startptr = endptr + 1;
+		new_node.pos[2] = strtod(startptr, &endptr);
+
+		if (startptr == endptr || *endptr != '\0')
+		{
+			printf("Node id: %u\nNode z-coordinate issue. Exiting...\n", id);
+			return 1;
+		}
 
 		// n: number of nodes in node vector.
 		const size_t n = df_vector_size(model->nodes);
+		unsigned int new_node_id = new_node.id;
 
+		// Check for duplicate nodes
 		if (n > 0)
 		{
-			// last n is the node, therefore n-1
-			for (size_t i = 0; i < n-1; i++)
+			struct node *nd;
+			for (size_t i = 0; i < n; i++) // Band aid fix to ensure i've understood the problem
 			{
-				struct node *nd = (struct node*)df_vector_at(model->nodes,i);
-				if (nd->id == nptr->id)
+				nd = df_vector_at(model->nodes,i);
+				if (nd->id == id)
 				{
-					nexis_log("Error at line %zu while parsing node %zu. Node id already exists. Terminating.\n", file_line, nptr->id);
+					nexis_log("Error at line %zu while parsing node %u. Node id already exists. Terminating.\n", file_line, new_node_id);
+					if (nexis_flags.flag_quiet == 0)
+						printf("Error at line %zu while parsing node %u. Node id already exists. Terminating.\n", file_line, new_node_id);
 					return 1;
 				}
 			}
 		}
 
-
-		// ID is valid. Parse coordinates.
-
-		i = 0; // Reset counter
-
-		while (i < 3)
+		if (!df_vector_push_back(model->nodes, &new_node))
 		{
-			nptr->pos[i] = strtod(strtok(NULL,","), NULL);
-			i++;
+			nexis_log("Error: Couldn't add node to vector\n");
+			return 1;
 		}
 
-
-		// A node set has been defined. Add node id to set.
+		// Add node to node set
 		if (nodeset)
 		{
-
-			if (df_vector_size(nodeset->ids) > 0)
-			{
-				for (size_t i = 0; i < df_vector_size(nodeset->ids); i++)
-				{
-					// id at position i.
-					unsigned int id_i = *((unsigned int*)df_vector_at(nodeset->ids, i));
-					if (id_i == nptr->id)
-						break; // id already in nodeset. Skip.
-					else if ((i == df_vector_size(nodeset->ids) - 1) && (id_i != nptr->id))
-					{
-						if (!df_vector_emplace_back(nodeset->ids, &nptr->id))
-							return 1;
-					}
-				}
-			}
-			else
-			{
-				if (!df_vector_emplace_back(nodeset->ids, &nptr->id))
-					return 1;
-			}
+			if (!df_vector_push_back(nodeset->ids, &new_node_id))
+				return 1;
 		}
 
 		// debug line to log all read nodes
@@ -414,6 +383,8 @@ static int parse_nodes(char *line, struct model_t *model)
 		nexis_log ("ERROR: Input file error while in *NODE section");
 		return 1;
 	}
+
+	return 0;
 }
 
 /* Parses *ELEMENT section.
