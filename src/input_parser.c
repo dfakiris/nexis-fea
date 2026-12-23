@@ -364,7 +364,7 @@ static int parse_nodes(char *line, struct model_t *model)
 
 		while (i < 3)
 		{
-			nptr->pos[i] = strtod(strtok(line,","), NULL);
+			nptr->pos[i] = strtod(strtok(NULL,","), NULL);
 			i++;
 		}
 
@@ -394,6 +394,9 @@ static int parse_nodes(char *line, struct model_t *model)
 					return 1;
 			}
 		}
+
+		// debug line to log all read nodes
+		// nexis_log("%d, %0.2lf, %0.2lf, %0.2lf\n", nptr->id, nptr->pos[0], nptr->pos[1], nptr->pos[2] );
 
 		// Deallocate new node.
 
