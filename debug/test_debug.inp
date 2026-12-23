@@ -96,6 +96,10 @@ Date:22/12/2026
 2000, 2010, 2
 2020, 2030, 1
 
+*ELSET, ELSET=sorting_test, UNSORTED
+2000, 2000, 2001, 2004, 2006, 2007,
+2010, 2010, 2012
+
 ** This can also work. The GENERATE flag will generate an ELSET
 ** from 2000 to 2009 inclusive. Not supported yet.
 

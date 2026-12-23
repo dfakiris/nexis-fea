@@ -24,7 +24,7 @@ static int compare_ints(const void *a, const void *b)
 }
 
 // Set sorter function.
-void sort_set(struct set_t *in_set)
+static void sort_set(struct set_t *in_set)
 {
 	if (!in_set->ids)
 		return;
@@ -896,8 +896,10 @@ static int parse_elsets(char *line, struct model_t *model)
 
 		while (linelen > 0)
 		{
+
+			strip_string(line);
 			// Check input isn't a comment
-			if (line[0] == '*' && line[1] == '*')
+			if (line[0] == '*' && line[1] == '*' || line[0] == '\0')
 			{
 				linelen = nexis_getline(inputfile, line, buff_max);
 				continue;
@@ -906,8 +908,6 @@ static int parse_elsets(char *line, struct model_t *model)
 			// Check if line is a new block
 			if (line[0] == '*' && line[1] != '*')
 				return 3;
-
-			strip_string(line);
 
 			if (number_of_fields_in_dataline(line, ',') != 3)
 			{
@@ -1028,11 +1028,7 @@ static int parse_elsets(char *line, struct model_t *model)
 
 	// If the flag isn't set, remove duplicates and sort set
 	if (!elset_flags.unsorted)
-	{
-
-		// Remove duplicates
-		// Sort
-	}
+		sort_set(elset_ptr);
 
 	return 0;
 }
