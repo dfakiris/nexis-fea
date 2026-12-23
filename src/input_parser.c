@@ -15,6 +15,53 @@ struct block
 };
 
 
+/* Checks how many fields a dataline has.
+ *
+ * NOTE: str MUST be null terminated
+ *
+ * Example:
+ * 1001, 1.00, 3.00, 0.00 -> 4 fields
+ *
+ * Return values:
+ * -1	:	Input string is NULL.
+ * >=0	:	Number of fields */
+static int number_of_fields_in_dataline(const char *str, const char delim)
+{
+	if (!str)
+		return -1;
+
+	// nf	:	The number of fields identified
+	// j	:	index in the string where the delimiter was last identified
+	// i	:	really?
+
+	int nf = 0;
+	int j = -2;	// initialise to -10 because 0 would imply
+
+	size_t i = 0;
+
+	if (str[0] == '\0')
+		return 0;
+
+	if ((str[1] != '\n') && (str[i] != ','))
+		nf++;
+
+	while (str[i] != '\0')
+	{
+		if (str[i] == delim)
+			j = i;
+
+		if ((j == i - 1) && (str[i] != '\0') && (str[i] != '\n'))
+			nf++;
+
+
+		i++;
+	}
+
+
+
+	return nf;
+}
+
 /* Strips white space from string. Inclusive of ' ', '\t' and '\n'.
  * String must be null terminated for this function to work.  */
 static void strip_string(char *str)
@@ -122,6 +169,8 @@ static int parse_nodes(char *line, struct model_t *model)
 	/* Check if there are options */
 	token = strtok(NULL, ",");
 
+	// If present, this is set to the NSET specified in the *NODE block.
+	// Parsed IDs are added to this set.
 	struct set_t *nodeset = NULL;
 
 	if (token) // there is an option
@@ -281,6 +330,7 @@ static int parse_nodes(char *line, struct model_t *model)
 			return 1;
 		}
 
+		// n: number of nodes in node vector.
 		const size_t n = df_vector_size(model->nodes);
 		unsigned int new_node_id = new_node.id;
 
@@ -313,6 +363,9 @@ static int parse_nodes(char *line, struct model_t *model)
 			if (!df_vector_push_back(nodeset->ids, &new_node_id))
 				return 1;
 		}
+
+		// debug line to log all read nodes
+		// nexis_log("%d, %0.2lf, %0.2lf, %0.2lf\n", nptr->id, nptr->pos[0], nptr->pos[1], nptr->pos[2] );
 
 		// Deallocate new node.
 
