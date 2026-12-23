@@ -15,6 +15,53 @@ struct block
 };
 
 
+/* Checks how many fields a dataline has.
+ *
+ * NOTE: str MUST be null terminated
+ *
+ * Example:
+ * 1001, 1.00, 3.00, 0.00 -> 4 fields
+ *
+ * Return values:
+ * -1	:	Input string is NULL.
+ * >=0	:	Number of fields */
+static int number_of_fields_in_dataline(const char *str, const char delim)
+{
+	if (!str)
+		return -1;
+
+	// nf	:	The number of fields identified
+	// j	:	index in the string where the delimiter was last identified
+	// i	:	really?
+
+	int nf = 0;
+	int j = -2;	// initialise to -10 because 0 would imply
+
+	size_t i = 0;
+
+	if (str[0] == '\0')
+		return 0;
+
+	if ((str[1] != '\n') && (str[i] != ','))
+		nf++;
+
+	while (str[i] != '\0')
+	{
+		if (str[i] == delim)
+			j = i;
+
+		if ((j == i - 1) && (str[i] != '\0') && (str[i] != '\n'))
+			nf++;
+
+
+		i++;
+	}
+
+
+
+	return nf;
+}
+
 /* Strips white space from string. Inclusive of ' ', '\t' and '\n'.
  * String must be null terminated for this function to work.  */
 static void strip_string(char *str)
