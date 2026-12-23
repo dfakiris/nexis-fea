@@ -215,9 +215,6 @@ static int parse_nodes(char *line, struct model_t *model)
 
 	int error = nexis_getline(inputfile, line, buff_max); // erorcode from nexis_getline.
 
-	size_t i; // General helper variable to not allocate on each loop.
-
-
 	while (error > 0)
 	{
 		// Remove white space
@@ -249,8 +246,6 @@ static int parse_nodes(char *line, struct model_t *model)
 		// nptr->pos[1]	- y
 		// nptr->pos[2]	- z
 
-		i = 0; // Reset counter.
-
 		char *endptr;	// points to the first character we don't read
 
 		unsigned long id = strtoul(line, &endptr, 10); // 10 -> base ten
@@ -270,7 +265,7 @@ static int parse_nodes(char *line, struct model_t *model)
 
 		if (startptr == endptr || *endptr == '\0')
 		{
-			printf("Node id: %d\nNode x-coordinate issue. Exiting...\n", new_node_id);
+			printf("Node id: %lu\nNode x-coordinate issue. Exiting...\n", id);
 			return 1;
 		}
 
@@ -280,7 +275,7 @@ static int parse_nodes(char *line, struct model_t *model)
 
 		if (startptr == endptr || *endptr == '\0')
 		{
-			printf("Node id: %d\nNode y-coordinate issue. Exiting...\n", new_node_id);
+			printf("Node id: %lu\nNode y-coordinate issue. Exiting...\n", id);
 			return 1;
 		}
 
@@ -290,11 +285,12 @@ static int parse_nodes(char *line, struct model_t *model)
 
 		if (startptr == endptr || *endptr != '\0')
 		{
-			printf("Node id: %d\nNode z-coordinate issue. Exiting...\n", new_node_id);
+			printf("Node id: %lu\nNode z-coordinate issue. Exiting...\n", id);
 			return 1;
 		}
 
 		const size_t n = df_vector_size(model->nodes);
+		unsigned long new_node_id = nptr->id;
 
 		if (n > 0)
 		{
@@ -302,7 +298,7 @@ static int parse_nodes(char *line, struct model_t *model)
 			for (size_t i = 0; i < n; i++)
 			{
 				nd = df_vector_at(model->nodes,i);
-				if (nd->id == new_node_id)
+				if (nd->id == id)
 				{
 					nexis_log("Error at line %zu while parsing node %zu. Node id already exists. Terminating.\n", file_line, new_node_id);
 					if (nexis_flags.flag_quiet == 0)
@@ -310,23 +306,11 @@ static int parse_nodes(char *line, struct model_t *model)
 					return 1;
 				}
 			}
-
 		}
-
-
-
-
-
-		nptr->id = new_node_id;
-
-		nptr->pos[0] = new_node_x;
-		nptr->pos[1] = new_node_y;
-		nptr->pos[2] = new_node_z;
 
 
 		if (nodeset)
 		{
-
 			if (df_vector_size(nodeset->ids) > 0)
 			{
 				for (size_t i = 0; i < df_vector_size(nodeset->ids); i++)
