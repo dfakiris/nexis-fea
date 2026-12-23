@@ -104,7 +104,7 @@ static int parse_heading(char *line, struct model_t *model)
  * 0  : All ok - line is left as is, and does not need to be rescanned.
  * 1  : Error
  * 2  : EOF
- * 3 : New Block Found error. */
+ * 3  : New Block Found error. */
 static int parse_nodes(char *line, struct model_t *model)
 {
 	if (!model->nodes || !model->nsets)
@@ -130,8 +130,6 @@ static int parse_nodes(char *line, struct model_t *model)
 		{
 			if (strncmp(token,"NSET=",5) == 0)
 			{
-
-
 				char *ptr = token + 5; // Move to the spot after '='.
 				char *pstart = token + 5;
 
@@ -167,7 +165,6 @@ static int parse_nodes(char *line, struct model_t *model)
 					}
 
 
-
 					nodeset = (struct set_t*)df_vector_back(model->nsets);
 
 					if (nodeset->set_type == NO_TYPE)
@@ -179,13 +176,11 @@ static int parse_nodes(char *line, struct model_t *model)
 					/* Copy name into vector */
 					strncpy(nodeset->name, pstart, nset_name_length);
 					nodeset->name[nset_name_length] = '\0';
-
 				}
 				else
 				{
 					for (size_t i = 0; i < num_nsets; i++)
 					{
-
 						nodeset = (struct set_t*)df_vector_at(model->nsets, i);
 						if (!strcmp(  nodeset->name, nset_name ))
 							break;
@@ -201,11 +196,8 @@ static int parse_nodes(char *line, struct model_t *model)
 							nodeset = (struct set_t*)df_vector_back(model->nsets);
 							break;
 						}
-
 					}
 				}
-
-
 			}
 			else if (strncmp(token,"SYSTEM=",7) == 0)
 			{
@@ -220,8 +212,6 @@ static int parse_nodes(char *line, struct model_t *model)
 			token = strtok(NULL, ",");
 		} while (token);
 	}
-
-
 
 	int error = nexis_getline(inputfile, line, buff_max); // erorcode from nexis_getline.
 
@@ -261,28 +251,19 @@ static int parse_nodes(char *line, struct model_t *model)
 
 		i = 0; // Reset counter.
 
+		char *endptr;	// points to the first character we don't read
 
+		unsigned long id = strtoul(line, &endptr, 10); // 10 -> base ten
 
-		char id* = strtok(line, ",");
-
-
-
-
-		// Parse ID.
-		while (line[i] != ',')
-			i++;
-
-		line[i] = '\0';
-		nptr->id = atoi(line);
-		line[i] = ',';
-
-		if (nptr->id == 0 || nptr->id > 999999999)
+		// Protect against bad ids
+		if (endptr == line || *endptr != ',' || id == 0 || id > 999999999) 
 		{
 			nexis_log("Error at line %zu: Invalid node ID.\n", file_line);
 			return 1;
 		}
 
-		startptr = line + i+1;
+		nptr->id = id;
+		char *startptr = endptr + 1;
 
 		// x position of node.
 		nptr->pos[0] = strtod(startptr, &endptr);
