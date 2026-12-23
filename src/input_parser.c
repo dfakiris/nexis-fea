@@ -1082,6 +1082,15 @@ static int parse_nsets(char *line, struct model_t *model)
 
 static int parse_materials(char *line, struct model_t *model)
 {
+	/*
+	 * *DENSITY is part of the *MATERIAL block. It is optional, but if it included, it MUST be the first block
+	 *
+	 * *ELASTIC is also part of the *MATERIAL block technically optional, because abaqus can run a ridiculous
+	 * amount of stuff. Defines the elastic material properties, such as the elastic modulus, and poisson's ratio'
+	 *
+	 *
+	 *
+	 */
 	return 0;
 }
 
