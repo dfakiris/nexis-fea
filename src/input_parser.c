@@ -325,11 +325,6 @@ static int parse_nodes(char *line, struct model_t *model)
 		//struct node *nptr = (struct node*)df_vector_back(model->nodes);
 		struct node new_node = {0};
 
-		// nptr->id
-		// nptr->pos[0]	- x
-		// nptr->pos[1]	- y
-		// nptr->pos[2]	- z
-
 		char *endptr;	// points to the first character we don't read
 
 		unsigned long id = strtoul(line, &endptr, 10); // 10 -> base ten
@@ -347,9 +342,9 @@ static int parse_nodes(char *line, struct model_t *model)
 		// x position of node.
 		new_node.pos[0] = strtod(startptr, &endptr);
 
-		if (startptr == endptr || *endptr == '\0')
+		if (startptr == endptr || *endptr != ',')
 		{
-			printf("Node id: %u\nNode x-coordinate issue. Exiting...\n", id);
+			printf("Node id: %lu\nNode x-coordinate issue. Exiting...\n", id);
 			return 1;
 		}
 
@@ -357,9 +352,9 @@ static int parse_nodes(char *line, struct model_t *model)
 		startptr = endptr + 1;
 		new_node.pos[1] = strtod(startptr, &endptr);
 
-		if (startptr == endptr || *endptr == '\0')
+		if (startptr == endptr || *endptr != ',')
 		{
-			printf("Node id: %u\nNode y-coordinate issue. Exiting...\n", id);
+			printf("Node id: %lu\nNode y-coordinate issue. Exiting...\n", id);
 			return 1;
 		}
 
@@ -369,7 +364,7 @@ static int parse_nodes(char *line, struct model_t *model)
 
 		if (startptr == endptr || *endptr != '\0')
 		{
-			printf("Node id: %u\nNode z-coordinate issue. Exiting...\n", id);
+			printf("Node id: %lu\nNode z-coordinate issue. Exiting...\n", id);
 			return 1;
 		}
 
