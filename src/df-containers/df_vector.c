@@ -298,6 +298,14 @@ void* df_vector_at(const DF_CVECTOR *in_vec, const size_t pos)
 		return NULL;
 }
 
+void* df_vector_data(const DF_CVECTOR *in_vec)
+{
+	if (!in_vec)
+		return NULL;
+
+	return in_vec->data;
+}
+
 void* df_vector_front(const DF_CVECTOR *in_vec)
 {
 	if ((in_vec) && (in_vec -> vec_size > 0))

@@ -14,6 +14,49 @@ struct block
 	int (*parser_fun)(char *line, struct model_t *model);
 };
 
+// Comparator function used in qsort
+static int compare_ints(const void *a, const void *b)
+{
+	int i = *(const int *)a;
+	int j = *(const int *)b;
+
+	return (i > j) - (i < j);
+}
+
+// Set sorter function.
+void sort_set(struct set_t *in_set)
+{
+	if (!in_set->ids)
+		return;
+
+
+	size_t set_size = df_vector_size(in_set->ids);
+
+	if (set_size < 2)
+		return;
+
+	// Sort vector
+	qsort((int*)df_vector_data(in_set->ids), set_size, sizeof(int), compare_ints);
+
+	// Remove duplicates
+
+	size_t i = 1;
+
+	while (i < df_vector_size(in_set->ids))
+	{
+
+		int *c = (int *)df_vector_at(in_set->ids, i);
+		int *p = (int *)df_vector_at(in_set->ids, i - 1);
+
+		if (*c == *p)
+			df_vector_erase(in_set->ids,i);
+		else
+			i++;
+
+	}
+
+}
+
 
 /* Checks how many fields a dataline has.
  *
@@ -295,7 +338,8 @@ static int parse_nodes(char *line, struct model_t *model)
 		// We expect 4 fields. 1 ID, and 3 coordinates.
 		if (number_of_fields_in_dataline(line, ',') != 4)
 		{
-			nexis_log("ERROR at line %zu: expencting dataline in <id>,<x>,<y>,<z>");
+			nexis_log("ERROR at line %zu: "\
+					  "\tExpencted format is <id>,<x>,<y>,<z>\n");
 			return 1;
 		}
 
@@ -526,7 +570,8 @@ static int parse_elements(char *line, struct model_t *model)
 	if (eltype == NO_TYPE)
 	{
 		// "TYPE" tag has not been defined.
-		nexis_log("ERROR at line %zu: *ELEMENT line does not specify an element type\n", file_line);
+		nexis_log("ERROR at line %zu: *ELEMENT line does not specify an element type\n"\
+				  "\tExtected format *ELEMENT, Type=[TYPE] [, ELSET=[NAME]]", file_line);
 		return 1;
 	}
 
@@ -712,24 +757,281 @@ static int parse_elsets(char *line, struct model_t *model)
 	// line is in state
 	// *ELSET, ELSET = GRAV
 	// Step 1: Get rid of all the bullshit on the string.
-	//strip_string(line);
+	strip_string(line);
 
-	nexis_getline(inputfile, line, buff_max);
+	// Expending at least 2 fields.
+	// One is *ELSET and the other one is ELSET=name
 
-	nexis_log("\n------------\nELSETS: \n");
+	// number of fields to be parsed.
+	int nf = number_of_fields_in_dataline(line, ',');
 
-	while (1){
-		if (line[0] == '*' && line[1] != '*')
+	/*
+	 * Possible Flags for the *ELSET block
+	 *
+	 * ELSET=name	-	Required. Defines the name for the ELSET.
+	 *
+	 * GENERATE 	-	Optional. Generates the elset. Generates a warning if a generated element id doesn't
+	 * 					exist rather than an error. ie soft fail. 1 10 2 will generate the set 1 3 5 7 9
+	 *
+	 * UNSORTED 	-	Preserve element ordering and duplicates. By default, Abaqus sorts element labels
+	 *					into ascending order and removes duplicate entries. With UNSORTED, Abaqus preserves
+	 * 					the order in which the elements are specified, including duplicates.
+	 *
+	 * INTERNAL		-	Set was generated internally by Abaqus/CAE. Flag and do nothing else.
+	 *
+	 * INSTANCE		-	IDENTIFIES THE PART INSTANCE [NOTE: UNSUPPORTED - GIVE OUT ERROR]
+	 *
+	 */
+
+	// Cheap sanity check for syntax errors.
+	if (nf == 1 || nf > 5)
+	{
+		nexis_log("ERROR at line %zu: *ELSET block missing name or has too many options.\n"\
+				  "\tExtected format *ELSET, ELSET=<name>[, GENERATE, UNSORTED, INSTANCE]", file_line);
+		return 1;
+	}
+
+
+	// Pass 'line' to strtok.
+	char *token = strtok(line, ",");
+
+	// Read the second field
+	token = strtok(NULL, ",");
+
+	struct {
+		int name		: 1;
+		int generate	: 1;
+		int unsorted	: 1;
+		int internal	: 1;
+	} elset_flags = { 0 }; // Initialise to 0 immediately
+
+	struct set_t *elset_ptr = NULL; // local set pointer.
+
+	do
+	{
+		if (!strncmp(token, "ELSET=", 6))
 		{
-			nexis_log("\nEnd ELSET Block\n------------\n");
-			return 3;
+			if (elset_flags.name == 1)
+			{
+				nexis_log("ERROR at line %zu: ELSET name can only be defined once."\
+						  "\tExtected format *ELSET, ELSET=<name>[, GENERATE, UNSORTED, INSTANCE]", file_line);
+				return 1;
+			}
+
+			char *n = strchr(token, '=') + 1; // Start of the name string
+			size_t nl = strlen(n); // name length
+
+			if (nl > 80)
+			{
+				nexis_log("ERROR at line %zu: ELSET name length can only be up to 80 characters.", file_line);
+				return 1;
+			}
+
+			size_t number_sets = df_vector_size(model->elsets);
+
+			for (size_t i = 0; i < number_sets; i++)
+			{
+
+				struct set_t *p = (struct set_t*)df_vector_at(model->elsets, i);
+
+				if (!strcmp(n, p->name))
+				{
+					elset_ptr = p;
+					elset_flags.name = 1; // Mark that the name has been parsed.
+					break;
+				}
+			}
+
+			if (!elset_ptr) // Set doesn't exist. Create new
+			{
+				if (!df_vector_emplace_back(model->elsets, NULL))
+					return 1;
+
+				elset_ptr = (struct set_t*)df_vector_back(model->elsets);
+				strcpy(elset_ptr->name, n);
+
+				elset_ptr->ids = df_create_vector(sizeof(int), 10, NULL, NULL, NULL, NULL);
+
+				if (!elset_ptr->ids)
+					return 1;
+
+				elset_flags.name = 1; // Mark that the name has been parsed.
+			}
+
+		}
+		else if (!strcmp(token, "GENERATE"))
+		{
+			elset_flags.generate = 1;
+		}
+		else if (!strcmp(token, "UNSORTED"))
+		{
+			elset_flags.unsorted = 1;
+		}
+		else if (!strcmp(token, "INTERNAL"))
+		{
+			// Set was generate internally through ABAQUS CAE.
+			// Unsure what that actually means other that that.
+			elset_flags.internal = 1;
+		}
+		else if (!strncmp(token, "INSTANCE=", 9))
+		{
+			nexis_log("ERROR at line %zu: Option INSTANCE is valid but unsupported in this version", file_line);
 		}
 
-		if (line[0] != '*' && line[0] != '\n' )
-			nexis_log("%s", line);
+		token = strtok(NULL, ",");
+	} while (token);
 
-		nexis_getline(inputfile, line, buff_max);
+	token = NULL; // Reset token for safety.
 
+	// From this point there are two modes. Generative, with the GENERATE option, and simple list.
+	if (elset_flags.generate)
+	{
+		int linelen = nexis_getline(inputfile, line, buff_max);
+
+		/* Generative variables. |
+		 * gen_var[0]	: Beginning ID
+		 * gen_var[1]	: Ending ID
+		 * gen_var[2]	: Increment */
+		unsigned int gen_var[3];
+
+		while (linelen > 0)
+		{
+			// Check input isn't a comment
+			if (line[0] == '*' && line[1] == '*')
+			{
+				linelen = nexis_getline(inputfile, line, buff_max);
+				continue;
+			}
+
+			// Check if line is a new block
+			if (line[0] == '*' && line[1] != '*')
+				return 3;
+
+			strip_string(line);
+
+			if (number_of_fields_in_dataline(line, ',') != 3)
+			{
+				nexis_log("ERROR at line %zu: invalid input.\n"\
+				"\tExpected format is start, end, increment", file_line);
+				return 1;
+			}
+
+
+
+			token = strtok(line,",");
+
+			int i = 0;
+
+			do
+			{
+				errno = 0;
+				long temp = strtol(token, NULL, 10);
+
+				if (errno == ERANGE)
+					return 1;
+
+				if (temp < 1 || temp > 999999999)
+				{
+					nexis_log("ERROR at line %zu: Invalid ID.\n", file_line);
+					return 1;
+				}
+
+				gen_var[i] = (int)temp;
+
+				token = strtok(NULL, ",");
+
+				i++;
+			} while (i < 3);
+
+			// Parsed the line, now generate the element IDs.
+
+			for (int id = gen_var[0]; id <= gen_var[1]; id+=gen_var[2])
+			{
+				if(!df_vector_push_back(elset_ptr->ids, &id))
+					return 1;
+			}
+
+			linelen = nexis_getline(inputfile, line, buff_max);
+		}
+	}
+	else
+	{
+		int linelen = nexis_getline(inputfile, line, buff_max);
+
+		int end_of_block = 0; // Check if line contains the end of a block ie. doesn't end in a comma\
+
+		do
+		{
+
+			// Check for comment.
+			if (line[0] == '*' && line[1] == '*')
+			{
+				linelen = nexis_getline(inputfile, line, buff_max);
+				continue;
+			}
+
+			// Check for new block
+			if (line[0] == '*' && line[1] != '*')
+				return 3;
+
+			strip_string(line);
+
+			// Non-comma terminated line. End of block
+			if (line[strlen(line) - 1] != ',')
+				end_of_block = 1;
+
+			nf = number_of_fields_in_dataline(line,',');
+
+			if (nf > 16)
+			{
+				nexis_log("ERROR at line %zu: Only up to 16 element IDs per line allowed.\n", file_line);
+				return 1;
+			}
+
+			token = strtok(line, ",");
+
+			for (int i = 0; i < nf; i++)
+			{
+				errno = 0; // Reset errno.
+				long temp = strtol(token, NULL, 10);
+
+				if (errno == ERANGE)
+					return 1;
+
+				if (temp < 1 || temp > 999999999)
+				{
+					nexis_log("ERROR at line %zu: Invalid ID.\n", file_line);
+					return 1;
+				}
+
+				int n = (int)temp;
+
+				df_vector_push_back(elset_ptr->ids, &n);
+
+				token = strtok(NULL, ",");
+
+			}
+
+
+			if (end_of_block == 1)
+				return 0;
+
+
+			linelen = nexis_getline(inputfile, line, buff_max);
+
+		} while (linelen > 0);
+
+		if (linelen == -2 )
+			nexis_log("ERROR at line %zu: Maximum 1024 characters allowed per line\n", file_line);
+			return 1; // Indicate parsing error;
+	}
+
+	// If the flag isn't set, remove duplicates and sort set
+	if (!elset_flags.unsorted)
+	{
+
+		// Remove duplicates
+		// Sort
 	}
 
 	return 0;

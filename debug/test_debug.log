@@ -17,3 +17,5 @@ Date:22/12/2026
 
 End Heading Block
 ------------
+ERROR at line 98: invalid input.
+	Expected format is start, end, increment

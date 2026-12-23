@@ -150,6 +150,9 @@ size_t df_vector_capacity(const DF_CVECTOR *in_vec);
 /* Access specified element with bounds checking */
 void* df_vector_at(const DF_CVECTOR *in_vec, const size_t pos);
 
+/* Returns direct access to the data */
+void* df_vector_data(const DF_CVECTOR *in_vec);
+
 /* Access the first element */
 void* df_vector_front(const DF_CVECTOR *in_ver);
 

@@ -79,8 +79,15 @@ int main(int argc, char *argv[])
 			df_vector_size(model.elsets));
 
 
+	printf("ELSETS:\n");
 
-	printf("errorcode: %d\n", errorcode);
+	for (size_t i = 0; i < df_vector_size(model.elsets); i++)
+	{
+		struct set_t *set = (struct set_t*)df_vector_at(model.elsets, i);
+		printf("NAME: %s ELEMENTS: %zu\n", set->name, df_vector_size(set->ids));
+	}
+
+	printf("main(): errorcode: %d\n", errorcode);
 
 
 	if (errorcode)

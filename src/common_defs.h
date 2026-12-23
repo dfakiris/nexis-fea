@@ -46,8 +46,8 @@ struct nexis_flags_t
 
 extern struct nexis_flags_t nexis_flags;
 
-// Not currently used. To be used to homologate the set objects into a
-// single object.
+/* Defines whether a set is ELSET or NSET.
+ * NO_TYPE is used to indicate constructor failure */
 enum set_type_t {TYPE_NSET, TYPE_ELSET, NO_TYPE};
 
 /* Node object
@@ -106,13 +106,13 @@ void construct_nset(void *set, void *param);
 // Does not allicate space. Only sets up the allocated space.
 void construct_elset(void *set, void *param);
 
-// Deep-copy an element from one element to the other.
+// Deep-copy an set from one object to the other.
 void copy_set(void *dest, const void *src);
 
-// Move an the contents from one element to the other.
+// Move set to new object.
 void move_set(void *dest, void *src);
 
-// deallocate node set.
+// Destroy set.
 void destroy_set(void *set);
 
 
