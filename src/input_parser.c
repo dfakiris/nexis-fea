@@ -158,12 +158,11 @@ static int parse_nodes(char *line, struct model_t *model)
 
 				if (num_nsets == 0)
 				{
-					if (!df_vector_emplace_back(model->nsets, NULL))
+					if (!df_vector_emplace_back(model->nsets, NULL)) 
 					{
-						printf("nset storage allocation problem. Exiting...\n");
+						printf("nset storage allocation problem. Exiting...");
 						return 1;
 					}
-
 
 					nodeset = (struct set_t*)df_vector_back(model->nsets);
 
@@ -230,16 +229,9 @@ static int parse_nodes(char *line, struct model_t *model)
 		else if (line[0] == '*' && line[1] != '*')
 			return 3; // New section that isn't this *NODE section
 
-
-		// Not a comment and not a new section. Create node object and parse.
-		if (!df_vector_emplace_back(model->nodes, NULL))
-		{
-			nexis_log("Error: Couldn't add node to vector");
-			return 1;
-		}
-
 		// Get the last node of the vector
-		struct node *nptr = (struct node*)df_vector_back(model->nodes);
+		//struct node *nptr = (struct node*)df_vector_back(model->nodes);
+		struct node new_node = {0};
 
 		// nptr->id
 		// nptr->pos[0]	- x
@@ -257,80 +249,69 @@ static int parse_nodes(char *line, struct model_t *model)
 			return 1;
 		}
 
-		nptr->id = id;
+		new_node.id = id;
 		char *startptr = endptr + 1;
 
 		// x position of node.
-		nptr->pos[0] = strtod(startptr, &endptr);
+		new_node.pos[0] = strtod(startptr, &endptr);
 
 		if (startptr == endptr || *endptr == '\0')
 		{
-			printf("Node id: %lu\nNode x-coordinate issue. Exiting...\n", id);
+			printf("Node id: %u\nNode x-coordinate issue. Exiting...\n", id);
 			return 1;
 		}
 
 		// y position of node
 		startptr = endptr + 1;
-		nptr->pos[1] = strtod(startptr, &endptr);
+		new_node.pos[1] = strtod(startptr, &endptr);
 
 		if (startptr == endptr || *endptr == '\0')
 		{
-			printf("Node id: %lu\nNode y-coordinate issue. Exiting...\n", id);
+			printf("Node id: %u\nNode y-coordinate issue. Exiting...\n", id);
 			return 1;
 		}
 
 		// z position of node
 		startptr = endptr + 1;
-		nptr->pos[2] = strtod(startptr, &endptr);
+		new_node.pos[2] = strtod(startptr, &endptr);
 
 		if (startptr == endptr || *endptr != '\0')
 		{
-			printf("Node id: %lu\nNode z-coordinate issue. Exiting...\n", id);
+			printf("Node id: %u\nNode z-coordinate issue. Exiting...\n", id);
 			return 1;
 		}
 
 		const size_t n = df_vector_size(model->nodes);
-		unsigned long new_node_id = nptr->id;
+		unsigned int new_node_id = new_node.id;
 
+		// Check for duplicate nodes
 		if (n > 0)
 		{
 			struct node *nd;
-			for (size_t i = 0; i < n; i++)
+			for (size_t i = 0; i < n; i++) // Band aid fix to ensure i've understood the problem
 			{
 				nd = df_vector_at(model->nodes,i);
 				if (nd->id == id)
 				{
-					nexis_log("Error at line %zu while parsing node %zu. Node id already exists. Terminating.\n", file_line, new_node_id);
+					nexis_log("Error at line %zu while parsing node %u. Node id already exists. Terminating.\n", file_line, new_node_id);
 					if (nexis_flags.flag_quiet == 0)
-						printf("Error at line %zu while parsing node %zu. Node id already exists. Terminating.\n", file_line, new_node_id);
+						printf("Error at line %zu while parsing node %u. Node id already exists. Terminating.\n", file_line, new_node_id);
 					return 1;
 				}
 			}
 		}
 
+		if (!df_vector_push_back(model->nodes, &new_node))
+		{
+			nexis_log("Error: Couldn't add node to vector\n");
+			return 1;
+		}
 
+		// Add node to node set
 		if (nodeset)
 		{
-			if (df_vector_size(nodeset->ids) > 0)
-			{
-				for (size_t i = 0; i < df_vector_size(nodeset->ids); i++)
-				{
-					// id at position i.
-					unsigned int id_i = *((unsigned int*)df_vector_at(nodeset->ids, i));
-					if (id_i == new_node_id)
-						break; // id already in nodeset. Skip.
-					else if ((i == df_vector_size(nodeset->ids) - 1) && (id_i != new_node_id))
-					{
-						if (!df_vector_emplace_back(nodeset->ids, &new_node_id))
-							return 1;
-					}
-				}
-			}
-			else
-			{
-				if (!df_vector_emplace_back(nodeset->ids, &new_node_id))
-					return 1;
-			}
+			if (!df_vector_push_back(nodeset->ids, &new_node_id))
+				return 1;
 		}
 
 		// Deallocate new node.
