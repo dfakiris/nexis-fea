@@ -991,8 +991,12 @@ static int parse_elsets(char *line, struct model_t *model)
 		} while (linelen > 0);
 
 		if (linelen == -2 )
+		{
 			nexis_log("ERROR at line %zu: Maximum 1024 characters allowed per line\n", file_line);
 			return 1; // Indicate parsing error;
+		}
+	
+		return 0;
 	}
 
 	// If the flag isn't set, remove duplicates and sort set
@@ -1056,7 +1060,110 @@ static int parse_materials(char *line, struct model_t *model)
 	 *
 	 *
 	 */
-	return 0;
+
+	char *name = strstr(line, "NAME=");
+	if (name == NULL) // Name parameter is not present
+	{
+		nexis_log("ERROR at line %zu: *MATERIAL requires NAME=\n", file_line);
+		return 1;
+	}
+
+	name += strlen("NAME=");
+	size_t name_len = strcspn(name, ",");
+
+	if (name_len > 80 || name_len == 0)
+	{
+		nexis_log("ERROR at line %zu: Material name length of %zu, not between 1 and 80\n", file_line, name_len);
+		return 1;
+	}
+
+	struct material mat = {0};
+	memcpy(mat.name, name, name_len);
+
+	// This line reads the line after *Material, so we need to get the material name before hand
+	int len = nexis_getline(inputfile, line, buff_max);
+
+	int result = 0;
+	while (len > 0 && result == 0) 
+	{
+		strip_string(line);
+
+		// Not a comment 
+		if (line[0] == '*' && line[1] != '*')
+		{
+			if (strncmp("*DENSITY", line, 8) != 0 && strncmp("*ELASTIC", line, 8) != 0)
+			{
+				result = 3;
+				break;
+			}
+			
+			if (strncmp(line, "*DENSITY", 8) == 0)
+			{
+				if (nexis_getline(inputfile, line, buff_max) <= 0)
+				{
+					nexis_log("ERROR at line %zu: *DENSITY has no data line\n", file_line);
+					return 1;
+				}
+
+				strip_string(line);
+
+				char *endptr;
+				mat.rho = strtod(line, &endptr);
+
+				if (endptr == line) // Nothing was read
+				{
+					nexis_log("ERROR at line %zu: Invalid density\n", file_line);
+					return 1;
+				}
+			}
+			else if (strncmp(line, "*ELASTIC", 8) == 0)
+			{
+				if (nexis_getline(inputfile, line, buff_max) <= 0)
+				{
+					nexis_log("ERROR at line %zu: *ELASTIC has no data line\n", file_line);
+					return 1;
+				}
+
+				strip_string(line);
+
+				char *endptr;
+
+				// Elastic modulus
+				mat.E_mod = strtod(line, &endptr);
+
+				if (endptr == line || *endptr != ',')
+				{
+					nexis_log("ERROR at line %zu: Invalid elastic modulus\n", file_line);
+					return 1;
+				}
+
+				// Poisson's Ratio
+				char *startptr = endptr + 1;
+				mat.v = strtod(startptr, &endptr);
+
+				if (startptr == endptr || (*endptr != ',' && *endptr != '\0'))
+				{
+					nexis_log("ERROR at line %zu: Invalid poisson's ratio\n", file_line);
+					return 1;
+				}
+
+				// Shear modulus -- Calculated instead of read
+				mat.G_mod = mat.E_mod / (2.0 * (1.0 + mat.v));
+			}
+		}
+		
+		len = nexis_getline(inputfile, line, buff_max);
+	}
+
+	if (len == -2)
+		return 1;
+
+	if (!df_vector_push_back(model->materials, &mat))
+		return 1;
+
+	printf("%s: E=%f rho=%f v=%f\n", mat.name, mat.E_mod, mat.rho, mat.v);
+
+	return result;
 }
 
 static int parse_sections(char *line, struct model_t *model)
