@@ -50,6 +50,9 @@ extern struct nexis_flags_t nexis_flags;
  * NO_TYPE is used to indicate constructor failure */
 enum set_type_t {TYPE_NSET, TYPE_ELSET, NO_TYPE};
 
+/* Section type enumeration */
+enum section_type_t {SOLID_SECTION, SHELL_SECTION};
+
 /* Node object
  id			node id.
  pos		position of node
@@ -85,6 +88,16 @@ struct material
 	double G_mod;	// Shear Modulus
 	double rho;		// Density
 	double v;		// Poisson's Ratio'
+};
+
+/* Section object. Necessary details have been defined.
+	Each section will need it's own entries. Need to figure out how to
+	do that. */
+struct section_t
+{
+	enum section_type_t section_type;
+	char section_name[NEXIS_NAME_LENGTH];
+	char assigned_to[NEXIS_NAME_LENGTH];
 };
 
 struct model_t
