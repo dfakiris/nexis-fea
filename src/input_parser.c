@@ -1031,9 +1031,9 @@ static int parse_nsets(char *line, struct model_t *model)
 	 *
 	 * INTERNAL		-	Optional. Set was generated internally by Abaqus/CAE. Flag and do nothing else.
 	 *
-	 * INSTANCE		-	Optional. Identifies the part instance [NOTE: UNSUPPORTED - GIVE OUT ERROR]
+	 * INSTANCE=	-	Optional. Identifies the part instance [NOTE: UNSUPPORTED - GIVE OUT ERROR]
 	 *
-	 * SURFACE		-	Creates a node set from the nodes belonging to a previously defined surface. [NOTE: UNSUPPORTED - GIVE OUT ERROR]
+	 * SURFACE=		-	Creates a node set from the nodes belonging to a previously defined surface. [NOTE: UNSUPPORTED - GIVE OUT ERROR]
 	 *
 	 *
 	 * format:
@@ -1078,10 +1078,33 @@ static int parse_nsets(char *line, struct model_t *model)
 	// get first field
 	token = strtok(NULL, ",");
 
+	struct set_t *nset_ptr = NULL;
+
 	do
 	{
 		if (!strncmp(token, "NSET=", 5))
 		{
+			if (nset_flags.name)
+			{
+				nexis_log("Error at line %zu: NSET name can only be defined one.\n"\
+						  "\tExpected format *NSET, NSET=<name> [,ELSET=<name>, GENERATE, UNSORTED, INTERNAL, INSTANCE, SURFACE]\n", file_line);
+				);
+				return 1;
+			}
+			char *n = strchr(token,'=') + 1;
+			size_t nl = strlen(n);
+
+			if (nl > 80)
+			{
+				nexis_log("ERROR at line %zu: NSET name too long. Max permitted 80 characters.\n");
+				return 1;
+			}
+			else if (nl == 0)
+				nexis_log("ERROR at line ", file_line);
+
+
+
+
 			nset_flags.name = 1;
 		}
 		else if (!strncmp(token, "ELSET=", 6))
