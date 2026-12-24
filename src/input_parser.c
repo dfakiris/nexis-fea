@@ -1045,6 +1045,96 @@ static int parse_nsets(char *line, struct model_t *model)
 	 * 				-	Options GENERATE and ELSET are mutually exclusive. ie cannot exist in the same line
 	 */
 
+	if (!model->nsets)
+		return 1;
+
+	strip_string(line);
+
+	// get the number of fields.
+	int nf = number_of_fields_in_dataline(line, ',');
+
+	if (nf < 2 || nf > 8)
+	{
+		nexis_log("ERROR at line %zu: Too few or too many options."\
+				  "\tExpected format *NSET, NSET=<name> [,ELSET=<name>, GENERATE, UNSORTED, INTERNAL, INSTANCE, SURFACE]\n",file_line);
+
+		return 1;
+	}
+
+	// line to strtok
+	char *token = strtok(line, ",");
+
+
+	struct {
+		int name		: 1;
+		int elset		: 1;
+		int generate 	: 1;
+		int unsorted	: 1;
+		int internal	: 1;
+		int instance	: 1;
+		int surface		: 1;
+	} nset_flags = { 0 };
+
+	// get first field
+	token = strtok(NULL, ",");
+
+	do
+	{
+		if (!strncmp(token, "NSET=", 5))
+		{
+			nset_flags.name = 1;
+		}
+		else if (!strncmp(token, "ELSET=", 6))
+		{
+			nset_flags.elset = 1;
+		}
+		else if (!strcmp(token, "GENERATE"))
+		{
+			nset_flags.generate = 1;
+		}
+		else if (!strcmp(token, "UNSORTED"))
+		{
+			nset_flags.unsorted = 1;
+		}
+		else if (!strcmp(token, "INTERNAL"))
+		{
+			nset_flags.internal = 1;
+		}
+		else if (!strncmp(token, "INSTANCE=", 9))
+		{
+			nset_flags.instance = 1;
+		}
+		else if (!strncmp(token, "SURFACE=", 8))
+		{
+			nset_flags.surface = 1;
+		}
+
+		// Parse options
+		token = strtok(NULL, ",");
+	} while (token);
+
+	if (!nset_flags.name)
+	{
+		nexis_log("ERROR at line %zu: NSET requires name.\n"\
+				  "\tExpected format *NSET, NSET=<name> [,ELSET=<name>, GENERATE, UNSORTED, INTERNAL, INSTANCE, SURFACE]\n", file_line);
+
+		return 1;
+	}
+
+	if (nset_flags.generate && nset_flags.elset)
+	{
+		nexis_log("ERROR at line %zu: *NSET options GENERATE and ELSET= cannot be used together.\n", file_line);
+		return 1;
+	}
+
+	if (nset_flags.unsorted && nset_flags.surface)
+	{
+		nexis_log("ERROR at line %zu: *NSET options SURFACE= and UNSORTED cannot be used together.\n", file_line);
+		return 1;
+	}
+
+
+
 	return 0;
 }
 
