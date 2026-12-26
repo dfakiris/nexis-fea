@@ -13,7 +13,7 @@ SOURCE_FILES = 	./df-containers/df_vector.c \
 		input_parser.c\
 		nexis.c\
 
-main:
+release:
 	mkdir -p $(RELEASE_DIR)
 	$(CC) $(SOURCE_FILES) -o $(RELEASE_DIR)/nexis
 
