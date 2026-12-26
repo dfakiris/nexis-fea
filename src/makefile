@@ -15,11 +15,11 @@ SOURCE_FILES = 	./df-containers/df_vector.c \
 
 main:
 	mkdir -p $(RELEASE_DIR)
-	$(CC) $(SOURCE_FILES) -o $(RELEASE_DIR)nexis
+	$(CC) $(SOURCE_FILES) -o $(RELEASE_DIR)/nexis
 
 debug:
 	mkdir -p $(DEBUG_DIR)
-	$(CC) $(SOURCE_FILES) -g -o $(DEBUG_DIR)nexis
+	$(CC) $(SOURCE_FILES) -g -o $(DEBUG_DIR)/nexis
 
 clear:
 	rm -rf ../build
