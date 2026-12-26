@@ -68,7 +68,7 @@ struct element
 {
 	unsigned int id;
 	enum elem_type_t type;
-	int *node_id;
+	unsigned int *node_id;
 	char mat_name[NEXIS_NAME_LENGTH];
 	char setion_name[NEXIS_NAME_LENGTH];
 };

@@ -96,12 +96,33 @@ Date:22/12/2026
 2000, 2010, 2
 2020, 2030, 1
 
-*ELSET, ELSET= sorting_test, UNSORTED
+*ELSET, ELSET= unsorting_test, UNSORTED
 2001, 2000, 2001, 2004, 2006, 2007,
 2010, 2010, 2012
 
-** *ELSET, ELSET=roadway, GENERATE
-** 2000, 2009, 1
+*ELSET, ELSET= sorting_test
+2001, 2000, 2001, 2004, 2006, 2007,
+2010, 2010, 2012
+
+** Nodes belonging to this set are
+** 1002, 1003, 1006, 1007
+*ELSET, ELSET= group1
+2001, 2005
+
+
+** bc_pined: pinned boundary conditions
+*NSET, NSET=bc_pinned
+1001
+
+** bc_slidding: slidding boundary conditions
+*NSET, NSET=bc_sliding
+1011
+
+*NSET, NSET=gentest, GENERATE
+1005, 1010, 1
+1020, 1025, 1
+
+*NSET, NSET=AN, ELSET=group1
 
 ** Material definition
 *MATERIAL, NAME=Steel
