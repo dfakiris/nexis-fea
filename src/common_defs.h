@@ -98,6 +98,12 @@ struct section_t
 	enum section_type_t section_type;
 	char section_name[NEXIS_NAME_LENGTH];
 	char assigned_to[NEXIS_NAME_LENGTH];
+	double section_area;
+};
+
+struct load_step_t
+{
+	char step_name[NEXIS_NAME_LENGTH];
 };
 
 struct model_t
@@ -107,6 +113,7 @@ struct model_t
 	DF_CVECTOR *nsets;
 	DF_CVECTOR *elsets;
 	DF_CVECTOR *materials;
+	DF_CVECTOR *sections;
 };
 
 /* Will return the number of required nodes for each type of element

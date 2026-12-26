@@ -37,6 +37,7 @@ int main(int argc, char *argv[])
 	model.nsets = df_create_vector(sizeof(struct set_t), NEXIS_INITIAL_VECTOR_CAPACITY, construct_nset, copy_set, move_set, destroy_set);
 	model.elsets = df_create_vector(sizeof(struct set_t), NEXIS_INITIAL_VECTOR_CAPACITY, construct_elset, copy_set, move_set, destroy_set);
 	model.materials = df_create_vector(sizeof(struct material), NEXIS_INITIAL_VECTOR_CAPACITY, NULL, NULL, NULL, NULL);
+	model.sections = df_create_vector(sizeof(struct section_t), NEXIS_INITIAL_VECTOR_CAPACITY, NULL, NULL, NULL, NULL);
 
 
 	if ( !model.nodes || !model.elements || !model.nsets || !model.elsets || !model.materials)
