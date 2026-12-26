@@ -121,13 +121,13 @@ struct load_t
 	DF_CVECTOR *nodes;
 	DF_CVECTOR *elsets;
 	DF_CVECTOR *nsets;
-}
+};
 
 struct load_step_t
 {
 	char step_name[NEXIS_NAME_LENGTH];
 
-	DF_CVECTOR *loads
+	DF_CVECTOR *loads;
 };
 
 struct model_t
