@@ -35,6 +35,12 @@ enum elem_type_t {
 	T3D3,		//
 };
 
+enum load_type_t {
+	CLOAD,
+	DLOAD,
+
+};
+
 /* Program flags. */
 struct nexis_flags_t
 {
@@ -51,7 +57,13 @@ extern struct nexis_flags_t nexis_flags;
 enum set_type_t {TYPE_NSET, TYPE_ELSET, NO_TYPE};
 
 /* Section type enumeration */
-enum section_type_t {SOLID_SECTION, SHELL_SECTION};
+enum section_type_t {
+	SOLID_SECTION,
+	SHELL_SECTION,
+	BEAM_SECTION,
+	BEAM_GENERAL_SECTION,
+	MEMBRANE_SECTION
+};
 
 /* Node object
  id			node id.
@@ -101,9 +113,21 @@ struct section_t
 	double section_area;
 };
 
+struct load_t
+{
+	double magnitude;
+
+	DF_CVECTOR *elems;
+	DF_CVECTOR *nodes;
+	DF_CVECTOR *elsets;
+	DF_CVECTOR *nsets;
+}
+
 struct load_step_t
 {
 	char step_name[NEXIS_NAME_LENGTH];
+
+	DF_CVECTOR *loads
 };
 
 struct model_t
