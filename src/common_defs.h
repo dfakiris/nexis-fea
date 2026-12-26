@@ -35,6 +35,12 @@ enum elem_type_t {
 	T3D3,		//
 };
 
+enum load_type_t {
+	CLOAD,
+	DLOAD,
+
+};
+
 /* Program flags. */
 struct nexis_flags_t
 {
@@ -49,6 +55,15 @@ extern struct nexis_flags_t nexis_flags;
 /* Defines whether a set is ELSET or NSET.
  * NO_TYPE is used to indicate constructor failure */
 enum set_type_t {TYPE_NSET, TYPE_ELSET, NO_TYPE};
+
+/* Section type enumeration */
+enum section_type_t {
+	SOLID_SECTION,
+	SHELL_SECTION,
+	BEAM_SECTION,
+	BEAM_GENERAL_SECTION,
+	MEMBRANE_SECTION
+};
 
 /* Node object
  id			node id.
@@ -65,7 +80,7 @@ struct element
 {
 	unsigned int id;
 	enum elem_type_t type;
-	int *node_id;
+	unsigned int *node_id;
 	char mat_name[NEXIS_NAME_LENGTH];
 	char setion_name[NEXIS_NAME_LENGTH];
 };
@@ -87,6 +102,34 @@ struct material
 	double v;		// Poisson's Ratio'
 };
 
+/* Section object. Necessary details have been defined.
+	Each section will need it's own entries. Need to figure out how to
+	do that. */
+struct section_t
+{
+	enum section_type_t section_type;
+	char section_name[NEXIS_NAME_LENGTH];
+	char assigned_to[NEXIS_NAME_LENGTH];
+	double section_area;
+};
+
+struct load_t
+{
+	double magnitude;
+
+	DF_CVECTOR *elems;
+	DF_CVECTOR *nodes;
+	DF_CVECTOR *elsets;
+	DF_CVECTOR *nsets;
+};
+
+struct load_step_t
+{
+	char step_name[NEXIS_NAME_LENGTH];
+
+	DF_CVECTOR *loads;
+};
+
 struct model_t
 {
 	DF_CVECTOR *nodes;
@@ -94,6 +137,7 @@ struct model_t
 	DF_CVECTOR *nsets;
 	DF_CVECTOR *elsets;
 	DF_CVECTOR *materials;
+	DF_CVECTOR *sections;
 };
 
 /* Will return the number of required nodes for each type of element

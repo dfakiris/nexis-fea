@@ -14,6 +14,27 @@ struct block
 	int (*parser_fun)(char *line, struct model_t *model);
 };
 
+// Searches element by id and returns a pointer. If no element found,
+// it returns NULL.
+static struct element* get_element_by_id(DF_CVECTOR *elems, const int elem_id)
+{
+	if (!elems)
+		return NULL;
+
+	struct element *p;
+
+	for (size_t i = 0; i < df_vector_size(elems); i++)
+	{
+		p = (struct element*)df_vector_at(elems, i);
+
+		if (p->id == elem_id)
+			return p;
+	}
+
+	return NULL; // Element not found
+}
+
+
 // Comparator function used in qsort
 static int compare_ints(const void *a, const void *b)
 {
@@ -619,6 +640,8 @@ static int parse_elements(char *line, struct model_t *model)
 			return 1;
 		}
 
+		new_elem->type = eltype;
+
 		// Parsed element ID. Parse node IDs.
 
 		token = strtok(NULL,",");
@@ -819,9 +842,10 @@ static int parse_elsets(char *line, struct model_t *model)
 				elset_ptr = (struct set_t*)df_vector_back(model->elsets);
 				strcpy(elset_ptr->name, n);
 
-				elset_ptr->ids = df_create_vector(sizeof(int), 10, NULL, NULL, NULL, NULL);
+				//elset_ptr->ids = df_create_vector(sizeof(unsigned int), 10, NULL, NULL, NULL, NULL);
 
-				if (!elset_ptr->ids)
+				// Check that allocation was good.
+				if (!elset_ptr->set_type == NO_TYPE)
 					return 1;
 
 				elset_flags.name = 1; // Mark that the name has been parsed.
@@ -876,7 +900,10 @@ static int parse_elsets(char *line, struct model_t *model)
 
 			// Check if line is a new block
 			if (line[0] == '*' && line[1] != '*')
+			{
+				sort_set(elset_ptr);
 				return 3;
+			}
 
 			if (number_of_fields_in_dataline(line, ',') != 3)
 			{
@@ -941,7 +968,12 @@ static int parse_elsets(char *line, struct model_t *model)
 
 			// Check for new block
 			if (line[0] == '*' && line[1] != '*')
+			{
+				// If the flag isn't set, remove duplicates and sort set
+				if (!elset_flags.unsorted)
+					sort_set(elset_ptr);
 				return 3;
+			}
 
 			strip_string(line);
 
@@ -1031,9 +1063,9 @@ static int parse_nsets(char *line, struct model_t *model)
 	 *
 	 * INTERNAL		-	Optional. Set was generated internally by Abaqus/CAE. Flag and do nothing else.
 	 *
-	 * INSTANCE		-	Optional. Identifies the part instance [NOTE: UNSUPPORTED - GIVE OUT ERROR]
+	 * INSTANCE=	-	Optional. Identifies the part instance [NOTE: UNSUPPORTED - GIVE OUT ERROR]
 	 *
-	 * SURFACE		-	Creates a node set from the nodes belonging to a previously defined surface. [NOTE: UNSUPPORTED - GIVE OUT ERROR]
+	 * SURFACE=		-	Creates a node set from the nodes belonging to a previously defined surface. [NOTE: UNSUPPORTED - GIVE OUT ERROR]
 	 *
 	 *
 	 * format:
@@ -1044,6 +1076,389 @@ static int parse_nsets(char *line, struct model_t *model)
 	 * 				-	Options SURFACE and GENERATE are mutually exclusive. ie cannot exist in the same line
 	 * 				-	Options GENERATE and ELSET are mutually exclusive. ie cannot exist in the same line
 	 */
+
+	if (!model->nsets)
+		return 1;
+
+	strip_string(line);
+
+	// get the number of fields.
+	int nf = number_of_fields_in_dataline(line, ',');
+
+	if (nf < 2 || nf > 8)
+	{
+		nexis_log("ERROR at line %zu: Too few or too many options."\
+				  "\tExpected format *NSET, NSET=<name> [,ELSET=<name>, GENERATE, UNSORTED, INTERNAL, INSTANCE, SURFACE]\n",file_line);
+
+		return 1;
+	}
+
+	// line to strtok
+	char *token = strtok(line, ",");
+
+
+	struct {
+		int name		: 1;
+		int elset		: 1;
+		int generate 	: 1;
+		int unsorted	: 1;
+		int internal	: 1;
+		int instance	: 1;
+		int surface		: 1;
+	} nset_flags = { 0 };
+
+	// get first field
+	token = strtok(NULL, ",");
+
+	struct set_t *nset_ptr = NULL;	// nset to be filled in
+	struct set_t *elset_ptr = NULL;	// elset to be used to extract nodes.
+
+	do
+	{
+		if (!strncmp(token, "NSET=", 5))
+		{
+			if (nset_flags.name)
+			{
+				nexis_log("Error at line %zu: NSET name can only be defined one.\n"\
+						  "\tExpected format *NSET, NSET=<name> [,ELSET=<name>, GENERATE, UNSORTED, INTERNAL, INSTANCE, SURFACE]\n", file_line);
+
+				return 1;
+			}
+			char *n = strchr(token,'=') + 1;
+			size_t nl = strlen(n);
+
+			if (nl > 80)
+			{
+				nexis_log("ERROR at line %zu: NSET name too long. Max permitted 80 characters.\n");
+				return 1;
+			}
+			else if (nl == 0)
+				nexis_log("ERROR at line ", file_line);
+
+			for (size_t i = 0; i < df_vector_size(model->nsets); i++)
+			{
+				struct set_t *temp = (struct set_t*)df_vector_at(model->nsets, i);
+
+				if (!strcmp(n, temp->name))
+				{
+					nset_ptr = temp;
+					break;
+				}
+			}
+
+			if (!nset_ptr)
+			{
+				if (!df_vector_emplace_back(model->nsets, NULL))
+					return 1;
+
+				nset_ptr = (struct set_t*)df_vector_back(model->nsets);
+
+				if (nset_ptr->set_type == NO_TYPE)
+					return 1;
+
+				strcpy(nset_ptr->name, n);
+			}
+
+			nset_flags.name = 1;
+		}
+		else if (!strncmp(token, "ELSET=", 6))
+		{
+			if (nset_flags.elset == 1)
+			{
+				nexis_log("ERROR at line %zu: Only one source *ELSET may be used.\n"\
+						  "\tExpected format *NSET, NSET=<name> [,ELSET=<name>, GENERATE, UNSORTED, INTERNAL, INSTANCE, SURFACE]\n", file_line);
+
+				return 1;
+			}
+
+			char *n = strchr(token, '=') + 1;
+
+			size_t nl = strlen(token);
+
+			if (nl == 0 || nl > 80)
+			{
+				nexis_log("ERROR at line %zu: Invalid ELSET name. Max 80 characters."\
+						  "\tExpected format *NSET, NSET=<name> [,ELSET=<name>, GENERATE, UNSORTED, INTERNAL, INSTANCE, SURFACE]\n", file_line);
+
+				return 1;
+			}
+
+			//
+			for (size_t i = 0; i < df_vector_size(model->elsets); i++)
+			{
+				struct set_t *ptr = (struct set_t*)df_vector_at(model->elsets,i);
+				if (!strcmp(n, ptr->name))
+				{
+					elset_ptr = ptr;
+					break;
+				}
+			}
+
+			// Check that the name has been set.
+			if (!elset_ptr)
+			{
+				nexis_log("Error at line %zu: ELSET %s was not found.\n", file_line, n);
+				return 1;
+			}
+
+
+			nset_flags.elset = 1;
+		}
+		else if (!strcmp(token, "GENERATE"))
+		{
+			nset_flags.generate = 1;
+		}
+		else if (!strcmp(token, "UNSORTED"))
+		{
+			nset_flags.unsorted = 1;
+		}
+		else if (!strcmp(token, "INTERNAL"))
+		{
+			nset_flags.internal = 1;
+		}
+		else if (!strncmp(token, "INSTANCE=", 9))
+		{
+			nset_flags.instance = 1;
+
+			nexis_log("ERROR at line %zu: INSTANCE option is valid but not yet supported.\n", file_line);
+			return 1;
+		}
+		else if (!strncmp(token, "SURFACE=", 8))
+		{
+			nset_flags.surface = 1;
+
+			nexis_log("ERROR at line %zu: SURFACE option is valid but not yet supported.\n", file_line);
+			return 1;
+		}
+
+		// Parse options
+		token = strtok(NULL, ",");
+	} while (token);
+
+	if (!nset_flags.name)
+	{
+		nexis_log("ERROR at line %zu: NSET requires name.\n"\
+				  "\tExpected format *NSET, NSET=<name> [,ELSET=<name>, GENERATE, UNSORTED, INTERNAL, INSTANCE, SURFACE]\n", file_line);
+
+		return 1;
+	}
+
+	if (nset_flags.generate && nset_flags.elset)
+	{
+		nexis_log("ERROR at line %zu: *NSET options GENERATE and ELSET= cannot be used together.\n", file_line);
+		return 1;
+	}
+
+	if (nset_flags.unsorted && nset_flags.surface)
+	{
+		nexis_log("ERROR at line %zu: *NSET options SURFACE= and UNSORTED cannot be used together.\n", file_line);
+		return 1;
+	}
+
+	if (nset_flags.elset && nset_flags.unsorted)
+	{
+		nexis_log("ERROR at line %zu: *NSET options ELSET= and UNSORTED cannot be used together.\n", file_line);
+		return 1;
+	}
+
+	if (nset_flags.elset)
+	{
+		// Read nodes from elset
+
+		for (size_t i = 0; i < df_vector_size(elset_ptr->ids); i++)
+		{
+			// Get element from id list
+			unsigned int elem_id = *(unsigned int*)df_vector_at(elset_ptr->ids, i);
+
+			struct element* elem = get_element_by_id(model->elements, elem_id);
+
+			printf("id: %u, number of nodes: %d\n", elem->id, number_of_required_nodes(elem->type));
+
+			if (elem->type == T3D2)
+				printf("Type is T3D2.\n");
+			else if (elem->type == S8)
+				printf("Type is S8.\n");
+			else if (elem->type == S8R)
+				printf("Type is S8R.\n");
+
+			if (!elem)
+			{
+				nexis_log("ERROR at line %zu: While parsing NSET %s.\n"\
+						  "\tElement %d, defined as part of ELSET %s is not defined\n",
+						  file_line, nset_ptr->name, *((int*)df_vector_at(elset_ptr->ids, i)), elset_ptr->name);
+
+				return 1;
+			}
+
+			// Push back all nodes belonging to that element.
+			for (int j = 0; j < number_of_required_nodes(elem->type); j++)
+			{
+				unsigned int n_id = elem->node_id[j];
+
+
+				if (!df_vector_push_back(nset_ptr->ids,&n_id))
+					return 1;
+			}
+
+		}
+
+		sort_set(nset_ptr);
+
+		return 0; // Normal end to function.
+	}
+	else if (nset_flags.generate)
+	{
+		// Generate nodes
+		int linelen = nexis_getline(inputfile, line, buff_max);
+
+		/* Generative variables. |
+		 * gen_var[0]	: Beginning ID
+		 * gen_var[1]	: Ending ID
+		 * gen_var[2]	: Increment */
+		unsigned int gen_var[3];
+
+		while (linelen > 0)
+		{
+
+			strip_string(line);
+			// Check input isn't a comment
+			if (line[0] == '*' && line[1] == '*' || line[0] == '\0')
+			{
+				linelen = nexis_getline(inputfile, line, buff_max);
+				continue;
+			}
+
+			// Check if line is a new block
+			if (line[0] == '*' && line[1] != '*')
+				return 3;
+
+			if (number_of_fields_in_dataline(line, ',') != 3)
+			{
+				nexis_log("ERROR at line %zu: invalid input.\n"\
+				"\tExpected format is start, end, increment", file_line);
+				return 1;
+			}
+
+
+
+			token = strtok(line,",");
+
+			int i = 0;
+
+			do
+			{
+				errno = 0;
+				long temp = strtol(token, NULL, 10);
+
+				if (errno == ERANGE)
+					return 1;
+
+				if (temp < 1 || temp > 999999999)
+				{
+					nexis_log("ERROR at line %zu: Invalid ID.\n", file_line);
+					return 1;
+				}
+
+				gen_var[i] = (int)temp;
+
+				token = strtok(NULL, ",");
+
+				i++;
+			} while (i < 3);
+
+			// Parsed the line, now generate the element IDs.
+
+			for (int id = gen_var[0]; id <= gen_var[1]; id+=gen_var[2])
+			{
+				if(!df_vector_push_back(nset_ptr->ids, &id))
+					return 1;
+			}
+
+			linelen = nexis_getline(inputfile, line, buff_max);
+		}
+	}
+	else
+	{
+		int linelen = nexis_getline(inputfile, line, buff_max);
+
+		int end_of_block = 0; // Check if line contains the end of a block ie. doesn't end in a comma\
+
+		do
+		{
+
+			// Check for comment.
+			if (line[0] == '*' && line[1] == '*')
+			{
+				linelen = nexis_getline(inputfile, line, buff_max);
+				continue;
+			}
+
+			// Check for new block
+			if (line[0] == '*' && line[1] != '*')
+			{
+				// If the flag isn't set, remove duplicates and sort set
+				if (!nset_flags.unsorted)
+					sort_set(nset_ptr);
+				return 3;
+			}
+
+			strip_string(line);
+
+			// Non-comma terminated line. End of block
+			if (line[strlen(line) - 1] != ',')
+				end_of_block = 1;
+
+			nf = number_of_fields_in_dataline(line,',');
+
+			if (nf > 16)
+			{
+				nexis_log("ERROR at line %zu: Only up to 16 node IDs per line allowed.\n", file_line);
+				return 1;
+			}
+
+			token = strtok(line, ",");
+
+			for (int i = 0; i < nf; i++)
+			{
+				errno = 0; // Reset errno.
+				long temp = strtol(token, NULL, 10);
+
+				if (errno == ERANGE)
+					return 1;
+
+				if (temp < 1 || temp > 999999999)
+				{
+					nexis_log("ERROR at line %zu: Invalid ID.\n", file_line);
+					return 1;
+				}
+
+				int n = (int)temp;
+
+				df_vector_push_back(nset_ptr->ids, &n);
+
+				token = strtok(NULL, ",");
+
+			}
+
+
+			if (end_of_block == 1)
+				return 0;
+
+
+			linelen = nexis_getline(inputfile, line, buff_max);
+
+		} while (linelen > 0);
+
+		if (linelen == -2 )
+		{
+			nexis_log("ERROR at line %zu: Maximum 1024 characters allowed per line\n", file_line);
+			return 1; // Indicate parsing error;
+		}
+
+		return 0;
+	}
+
+
 
 	return 0;
 }
@@ -1161,7 +1576,7 @@ static int parse_materials(char *line, struct model_t *model)
 	if (!df_vector_push_back(model->materials, &mat))
 		return 1;
 
-	printf("%s: E=%f rho=%f v=%f\n", mat.name, mat.E_mod, mat.rho, mat.v);
+	// printf("%s: E=%f rho=%f v=%f\n", mat.name, mat.E_mod, mat.rho, mat.v);
 
 	return result;
 }
@@ -1201,10 +1616,10 @@ int parse_input_file(char *filename, struct model_t *model)
 		// Materials
 		{"*MATERIAL", parse_materials},
 
-		// Sections
-		{"*SOLID SECTION", parse_sections},
-		{"*BEAM SECTION", parse_sections},
-		{"*SHELL SECTION", parse_sections},
+		// Removed space. Need to sort out strip string
+		{"*SOLIDSECTION", parse_sections},
+		{"*BEAMSECTION", parse_sections},
+		{"*SHELLSECTION", parse_sections},
 
 	};
 
@@ -1272,8 +1687,8 @@ int parse_input_file(char *filename, struct model_t *model)
 					if (c)
 						*c = ',';
 
-					printf("Found parsing function for card: %s\n",
-						   blocks[i].title);
+					// Only used for debug
+					// printf("Found parsing function for card: %s\n", blocks[i].title);
 
 					error = blocks[i].parser_fun(linebuf, model);
 
