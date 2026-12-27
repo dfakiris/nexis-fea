@@ -12,16 +12,16 @@ SOURCE_FILES = 	nexis_logging.c \
 		input_parser.c\
 		nexis.c
 
-INCLUDE = -I../include
-LIBS = -L../lib -ldf_vector
+
+LIBS = -ldf_vector
 
 release:
 	mkdir -p $(RELEASE_DIR)
-	$(CC) $(SOURCE_FILES) $(INCLUDE) $(LIBS) -o $(RELEASE_DIR)/nexis
+	$(CC) $(SOURCE_FILES) $(LIBS) -o $(RELEASE_DIR)/nexis
 
 debug:
 	mkdir -p $(DEBUG_DIR)
-	$(CC) $(SOURCE_FILES) $(INCLUDE) $(LIBS) -g -o $(DEBUG_DIR)/nexis
+	$(CC) $(SOURCE_FILES) $(LIBS) -g -o $(DEBUG_DIR)/nexis
 
 clear:
 	rm -rf ../build
