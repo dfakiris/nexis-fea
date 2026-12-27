@@ -3,7 +3,7 @@
 
 #include "common_defs.h"
 #include "nexis_logging.h"
-#include "df-containers/df_vector.h"
+#include "df_vector.h"
 
 #include <stdlib.h>
 #include <string.h>

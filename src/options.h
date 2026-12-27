@@ -2,7 +2,7 @@
 #define NEXIS_OPTIONS_H
 
 
-#include "df-containers/df_vector.h"
+#include "df_vector.h"
 #include "common_defs.h"
 
 #include <stddef.h> // size_t

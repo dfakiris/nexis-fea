@@ -9,7 +9,7 @@
 // name of a nset or elset. 80 characters in the name, plus '\0'.
 #define NEXIS_NAME_LENGTH 81
 
-#include "df-containers/df_vector.h"
+#include "df_vector.h"
 
 #include <stddef.h>
 #include <stdio.h>

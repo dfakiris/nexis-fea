@@ -1,6 +1,6 @@
 #include "common_defs.h"
 #include "options.h"
-#include "df-containers/df_vector.h"
+#include "df_vector.h"
 #include "input_parser.h"
 #include "nexis_logging.h"
 
